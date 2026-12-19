@@ -1,4 +1,4 @@
-package dev.webEng.project1.DTO;
+package dev.webEng.project1.Strategy;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -10,6 +10,5 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ResourceSearchCriteria {
-    
     private String name;
 }
