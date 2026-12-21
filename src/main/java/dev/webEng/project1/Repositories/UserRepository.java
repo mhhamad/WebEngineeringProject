@@ -1,14 +1,16 @@
 package dev.webEng.project1.Repositories;
 
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import dev.webEng.project1.Models.User;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
-    User findByEmail(String email);
+    Optional<User> findByEmail(String email);
 
     boolean existsByEmail(String email);
 
-    boolean existsByUniversityId(String universityId);
+    boolean existsByUniversityId(Long universityId);
 }

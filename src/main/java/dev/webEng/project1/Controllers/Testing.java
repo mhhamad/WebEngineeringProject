@@ -25,11 +25,15 @@ public class Testing {
         System.out.println("Test endpoint hit");
         return "Test endpoint hit";
     }
+    @GetMapping("/testadmin")
+    public String testAdmin(){
+        System.out.println("Test Admin endpoint hit");
+        return "Test Admin endpoint hit";
+    }
     // @GetMapping("/search")
     // public List<Resource> search (@RequestParam (required = false) String name){
     //     ResourceSearchCriteria criteria = new ResourceSearchCriteria();
     //     criteria.setName(name);
-
     //     return searchService.search(criteria);
     // }
 }

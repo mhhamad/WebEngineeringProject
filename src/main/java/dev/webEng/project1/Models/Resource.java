@@ -39,7 +39,7 @@ public abstract class Resource {
 
     private Integer capacity;
 
-    private String imagePath;
+    private String imagePath; // the image URI
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

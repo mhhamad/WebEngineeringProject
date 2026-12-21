@@ -23,7 +23,7 @@ public class User {
     private String email;
 
     @Column(nullable = false, unique = true)
-    private String universityId;
+    private Long universityId;
 
     /** BCrypt hash, never the plain password. */
     @Column(nullable = false)

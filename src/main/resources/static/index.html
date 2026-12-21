@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In</title>
+</head>
+
+<body>
+    <form id="signin-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" required>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required>
+
+        <button type="submit">Sign In</button>
+    </form>
+
+    <button id="go to /test">Go to /test</button>
+    <p id="message" role="status"></p>
+
+    <script>
+        const form = document.getElementById("signin-form");
+        const message = document.getElementById("message");
+
+        document.getElementById("go to /test").addEventListener("click", async () => {
+            const response = await fetch("http://localhost:8080/test", {
+                credentials: "include"
+            });
+
+            const result = await response.text();
+
+            message.textContent = `Status: ${response.status} | ${result}`;
+        });
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const signInInfo = {
+                email: form.username.value,
+                password: form.password.value
+            };
+
+            try {
+                const response = await fetch("http://localhost:8080/api/Auth/signin", {
+                    method: "POST",
+                    credentials: "include",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(signInInfo)
+                });
+
+                const data = await response.json().catch(() => null);
+
+                if (!response.ok) {
+                    throw new Error(data?.message || `Sign-in failed (${response.status})`);
+                }
+
+                message.textContent = data?.message || "Signed in successfully";
+            } catch (error) {
+                message.textContent = error.message;
+            }
+        });
+    </script>
+</body>
+
+</html>
