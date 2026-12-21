@@ -1,13 +1,9 @@
 package dev.webEng.project1.Services;
 
-import java.util.List;
-
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -66,45 +62,3 @@ public class AuthService {
                 .authenticate(new UsernamePasswordAuthenticationToken(r.email().trim().toLowerCase(),r.password()));
     }
 }
-/*
- * 
- * public AuthResponse login(LoginRequest request) {
- * 
- * // Find user by email
- * User user = userRepository
- * .findByEmail(request.email().trim().toLowerCase())
- * .orElseThrow(() -> new ResponseStatusException(
- * HttpStatus.UNAUTHORIZED,
- * "Invalid email or password"));
- * 
- * // Check blocked account
- * if (user.isBlocked()) {
- * throw new ResponseStatusException(
- * HttpStatus.FORBIDDEN,
- * "Your account is blocked");
- * }
- * 
- * // Compare submitted password with stored hash
- * if (!passwordEncoder.matches(
- * request.password(), user.getPasswordHash())) {
- * 
- * throw new ResponseStatusException(
- * HttpStatus.UNAUTHORIZED,
- * "Invalid email or password");
- * }
- * 
- * return toAuthResponse(user);
- * }
- * 
- * private AuthResponse toAuthResponse(User user) {
- * 
- * return new AuthResponse(
- * user.getId(),
- * user.getFullName(),
- * user.getEmail(),
- * user.getUniversityId(),
- * user.getRole()
- * );
- * }
- * }
- */

@@ -6,12 +6,8 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -25,17 +21,22 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/Auth/signup").permitAll()
                         .requestMatchers("/api/Auth/signin").permitAll()
-                        .requestMatchers("/index.html").permitAll()
-                        .requestMatchers("/test").hasRole("STUDENT")
-                        .requestMatchers("/testadmin").hasRole("SYSTEM_ADMIN")
+                        .requestMatchers("/api/faculties/*/departments","/api/faculties").permitAll()
+                        .requestMatchers("/index.html").permitAll()// testing
+                        .requestMatchers("/api/users/me").authenticated()
+                        .requestMatchers("/api/reservations", "/api/reservations/**")
+                        .hasAnyRole("STUDENT", "FACULTY_MEMBER")
+                        .requestMatchers("/api/users/**").hasRole("SYSTEM_ADMIN")
+                        .requestMatchers("/api/departments/**").hasRole("SYSTEM_ADMIN")
+                        .requestMatchers("/api/faculties/**").hasRole("SYSTEM_ADMIN")
                         .anyRequest().authenticated())
 
         ;
 
         return http.build();
     }
-
 
     @Bean
     public PasswordEncoder passwordEncoder() {

@@ -2,7 +2,7 @@ package dev.webEng.project1.factory;
 
 import dev.webEng.project1.Models.Department;
 import dev.webEng.project1.Models.Resource;
-import dev.webEng.project1.dto.ResourceRequest;
+import dev.webEng.project1.DTO.ResourceRequest;
 
 public abstract class AbstractResourceFactory {
 

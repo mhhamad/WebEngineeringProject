@@ -4,7 +4,7 @@ import dev.webEng.project1.Models.Department;
 import dev.webEng.project1.Models.MeetingRoom;
 import dev.webEng.project1.Models.Resource;
 import dev.webEng.project1.Models.enums.ResourceType;
-import dev.webEng.project1.dto.ResourceRequest;
+import dev.webEng.project1.DTO.ResourceRequest;
 
 public class MeetingRoomFactory extends AbstractResourceFactory {
 

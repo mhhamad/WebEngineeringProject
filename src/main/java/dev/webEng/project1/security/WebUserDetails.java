@@ -17,6 +17,10 @@ public class WebUserDetails implements UserDetails{
         this.user = user;
     }
 
+    public User getUser() {
+        return user;
+    }
+
     @Override
     public String getUsername() {
         return user.getEmail();

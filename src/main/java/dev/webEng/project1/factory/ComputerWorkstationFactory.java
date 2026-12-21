@@ -5,7 +5,7 @@ import dev.webEng.project1.Models.Department;
 import dev.webEng.project1.Models.ComputerWorkstation;
 import dev.webEng.project1.Models.Resource;
 import dev.webEng.project1.Models.enums.ResourceType;
-import dev.webEng.project1.dto.ResourceRequest;
+import dev.webEng.project1.DTO.ResourceRequest;
 
 public class ComputerWorkstationFactory extends AbstractResourceFactory {
 

@@ -1,31 +1,35 @@
-package dev.webEng.project1.dto;
+package dev.webEng.project1.DTO;
 
 import java.time.LocalTime;
 
 import dev.webEng.project1.Models.enums.ResourceType;
-import jakarta.persistence.Column;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
+
 public class ResourceRequest {
 
-    private ResourceType type;
-    private String name;
+    @NotNull private ResourceType type;
+    @NotBlank private String name;
     private String description;
-    private String location;
-    private Integer capacity;
+    @NotBlank private String location; 
+    @NotNull @Positive private Integer capacity;
     private String imagePath;
     private LocalTime openTime;
     private LocalTime closeTime;
     private boolean studentAccessible = true;
-    private Long departmentId;
+    @NotNull private Long departmentId;
 
     // Laboratory
     private String labNumber;
     private String supervisor;
-    private Integer availableWorkstations;
+    @PositiveOrZero private Integer availableWorkstations;
     private String supportedActivities;
 
     // ComputerWorkstation
@@ -41,7 +45,7 @@ public class ResourceRequest {
 
     // MeetingRoom
     private String roomNumber;
-    private Integer seatingCapacity;
+    @Positive private Integer seatingCapacity;
     private String facilities;
 
 }
