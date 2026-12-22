@@ -21,6 +21,10 @@ import dev.webEng.project1.Models.enums.*;
 @Table(name = "resources")
 public abstract class Resource {
 
+    /** Operating hours used when a resource has none of its own */
+    public static final LocalTime DEFAULT_OPEN_TIME = LocalTime.of(8, 0);
+    public static final LocalTime DEFAULT_CLOSE_TIME = LocalTime.of(17, 0);
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -49,11 +53,21 @@ public abstract class Resource {
 
     private LocalTime closeTime;
 
-    /** false = faculty members only. */
+    /** false = faculty members only */
     private boolean studentAccessible = true;
 
-    /** The lab admins of this department manage the resource. */
+    /** The lab admins of this department manage the resource */
     @ManyToOne(optional = false)
     @JoinColumn(name = "department_id")
     private Department department;
+
+    /** Opening time of this resource, or 08:00 when none is set */
+    public LocalTime effectiveOpenTime() {
+        return openTime != null ? openTime : DEFAULT_OPEN_TIME;
+    }
+
+    /** Closing time of this resource, or 17:00 when none is set */
+    public LocalTime effectiveCloseTime() {
+        return closeTime != null ? closeTime : DEFAULT_CLOSE_TIME;
+    }
 }

@@ -28,6 +28,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/users/me").authenticated()
                         .requestMatchers("/api/reservations", "/api/reservations/**")
                         .hasAnyRole("STUDENT", "FACULTY_MEMBER")
+                        .requestMatchers("/api/admin/**", "/api/lab-admin/**")
+                        .hasAnyRole("SYSTEM_ADMIN", "LAB_ADMIN")
                         .requestMatchers("/api/users/**").hasRole("SYSTEM_ADMIN")
                         .requestMatchers("/api/departments/**").hasRole("SYSTEM_ADMIN")
                         .requestMatchers("/api/faculties/**").hasRole("SYSTEM_ADMIN")

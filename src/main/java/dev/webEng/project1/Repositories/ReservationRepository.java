@@ -41,4 +41,17 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     /** Resource usage: number of reservations of a resource with a given status. */
     long countByResourceIdAndStatus(Long resourceId, ReservationStatus status);
+
+    // ---- administrator views (newest first) ----
+
+    /** True if the resource has any reservation, whatever its status. */
+    boolean existsByResourceId(Long resourceId);
+
+    List<Reservation> findAllByOrderByCreatedAtDesc();
+
+    List<Reservation> findByStatusOrderByCreatedAtDesc(ReservationStatus status);
+
+    List<Reservation> findByResourceDepartmentIdOrderByCreatedAtDesc(Long departmentId);
+
+    List<Reservation> findByResourceDepartmentIdAndStatusOrderByCreatedAtDesc(Long departmentId, ReservationStatus status);
 }
