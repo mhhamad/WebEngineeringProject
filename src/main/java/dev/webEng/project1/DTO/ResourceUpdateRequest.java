@@ -52,4 +52,31 @@ public class ResourceUpdateRequest {
     @Positive
     private Integer seatingCapacity;
     private String facilities;
+
+    public static ResourceUpdateRequest from(ResourcePageForm form) {
+        ResourceUpdateRequest request = new ResourceUpdateRequest();
+        request.setName(form.getName());
+        request.setDescription(form.getDescription());
+        request.setLocation(form.getLocation());
+        request.setCapacity(form.getCapacity());
+        request.setDepartmentId(form.getDepartmentId());
+        request.setStudentAccessible(form.isStudentAccessible());
+        request.setOpenTime(form.getOpenTime());
+        request.setCloseTime(form.getCloseTime());
+        request.setLabNumber(form.getLabNumber());
+        request.setSupervisor(form.getSupervisor());
+        request.setAvailableWorkstations(form.getAvailableWorkstations());
+        request.setSupportedActivities(form.getSupportedActivities());
+        request.setSpecifications(form.getSpecifications());
+        request.setInstalledSoftware(form.getInstalledSoftware());
+        request.setOperatingSystem(form.getOperatingSystem());
+        request.setModel(form.getModel());
+        request.setSerialNumber(form.getSerialNumber());
+        request.setUsageInstructions(form.getUsageInstructions());
+        request.setRequiredTraining(form.getRequiredTraining());
+        request.setRoomNumber(form.getRoomNumber());
+        request.setSeatingCapacity(form.getSeatingCapacity());
+        request.setFacilities(form.getFacilities());
+        return request;
+    }
 }

@@ -3,6 +3,7 @@ package dev.webEng.project1.DTO;
 import java.time.LocalTime;
 
 import dev.webEng.project1.Models.enums.ResourceType;
+import dev.webEng.project1.factory.ValidResourceRequest;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -12,7 +13,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-
+@ValidResourceRequest
 public class ResourceRequest {
 
     @NotNull private ResourceType type;
@@ -47,5 +48,33 @@ public class ResourceRequest {
     private String roomNumber;
     @Positive private Integer seatingCapacity;
     private String facilities;
+
+    public static ResourceRequest from(ResourcePageForm form) {
+        ResourceRequest request = new ResourceRequest();
+        request.setType(form.getType());
+        request.setName(form.getName());
+        request.setDescription(form.getDescription());
+        request.setLocation(form.getLocation());
+        request.setCapacity(form.getCapacity());
+        request.setDepartmentId(form.getDepartmentId());
+        request.setStudentAccessible(form.isStudentAccessible());
+        request.setOpenTime(form.getOpenTime());
+        request.setCloseTime(form.getCloseTime());
+        request.setLabNumber(form.getLabNumber());
+        request.setSupervisor(form.getSupervisor());
+        request.setAvailableWorkstations(form.getAvailableWorkstations());
+        request.setSupportedActivities(form.getSupportedActivities());
+        request.setSpecifications(form.getSpecifications());
+        request.setInstalledSoftware(form.getInstalledSoftware());
+        request.setOperatingSystem(form.getOperatingSystem());
+        request.setModel(form.getModel());
+        request.setSerialNumber(form.getSerialNumber());
+        request.setUsageInstructions(form.getUsageInstructions());
+        request.setRequiredTraining(form.getRequiredTraining());
+        request.setRoomNumber(form.getRoomNumber());
+        request.setSeatingCapacity(form.getSeatingCapacity());
+        request.setFacilities(form.getFacilities());
+        return request;
+    }
 
 }

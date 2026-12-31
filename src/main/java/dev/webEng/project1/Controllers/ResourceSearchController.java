@@ -55,7 +55,9 @@ public class ResourceSearchController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "start and end must both be given, and end must be after start");
         }
-        Role effectiveRole = resolveRole(authentication, role);
+        //TODO edit to the real user form the database @yahya
+        //also remove any fake users implentation across the code 
+        Role effectiveRole = resolveRole(authentication, role); 
         return searchService.search(criteria, effectiveRole).stream()
                 .map(ResourceSearchResult::from)
                 .toList();

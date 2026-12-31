@@ -14,12 +14,12 @@ import dev.webEng.project1.Repositories.DepartmentRepository;
 import dev.webEng.project1.Repositories.FacultyRepository;
 
 @Service
-public class FacultyService {
+public class FacultyAndDepartmentService {
 
     private final FacultyRepository facultyRepository;
     private final DepartmentRepository departmentRepository;
 
-    public FacultyService(FacultyRepository facultyRepository, DepartmentRepository departmentRepository) {
+    public FacultyAndDepartmentService(FacultyRepository facultyRepository, DepartmentRepository departmentRepository) {
         this.facultyRepository = facultyRepository;
         this.departmentRepository = departmentRepository;
     }

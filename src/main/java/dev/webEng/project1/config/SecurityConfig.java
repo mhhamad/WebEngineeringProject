@@ -24,7 +24,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/Auth/signup").permitAll()
                         .requestMatchers("/api/Auth/signin").permitAll()
                         .requestMatchers("/api/faculties/*/departments","/api/faculties").permitAll()
+                        .requestMatchers("/login", "/signup", "/WEB-INF/views/**").permitAll()
                         .requestMatchers("/index.html").permitAll()// testing
+                        .requestMatchers("/admin/reference/**").hasRole("SYSTEM_ADMIN")
+                        .requestMatchers("/admin/resources/**").hasAnyRole("SYSTEM_ADMIN", "LAB_ADMIN")
                         .requestMatchers("/api/users/me").authenticated()
                         .requestMatchers("/api/reservations", "/api/reservations/**")
                         .hasAnyRole("STUDENT", "FACULTY_MEMBER")

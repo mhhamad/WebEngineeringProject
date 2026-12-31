@@ -16,16 +16,16 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.webEng.project1.DTO.DepartmentRequest;
 import dev.webEng.project1.Models.Department;
 import dev.webEng.project1.Models.Faculty;
-import dev.webEng.project1.Services.FacultyService;
+import dev.webEng.project1.Services.FacultyAndDepartmentService;
 import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api")
-public class FacultyController {
+public class FacultyAndDepartmentController {
 
-    private final FacultyService facultyService;
+    private final FacultyAndDepartmentService facultyService;
 
-    public FacultyController(FacultyService facultyService) {
+    public FacultyAndDepartmentController(FacultyAndDepartmentService facultyService) {
         this.facultyService = facultyService;
     }
 
