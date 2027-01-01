@@ -1,102 +1,54 @@
 package dev.webEng.project1.Services;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
+import static dev.webEng.project1.Services.Errors.badRequest;
+import static dev.webEng.project1.Services.Errors.conflict;
+import static dev.webEng.project1.Services.Errors.forbidden;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
-import dev.webEng.project1.DTO.SignInRequest;
 import dev.webEng.project1.DTO.SignUpRequest;
-import dev.webEng.project1.Models.Department;
 import dev.webEng.project1.Models.User;
 import dev.webEng.project1.Models.enums.Role;
-import dev.webEng.project1.Repositories.DepartmentRepository;
 import dev.webEng.project1.Repositories.UserRepository;
-import jakarta.persistence.EntityNotFoundException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
 
-import org.springframework.security.web.context.SecurityContextRepository;
-
+/** Registration. Spring Security does the sign-in and sign-out (see SecurityConfig). */
 @Service
+@RequiredArgsConstructor
 public class AuthService {
 
-    UserRepository userRepository;
-    DepartmentRepository departmentRepository;
-    PasswordEncoder passwordEncoder;
-    AuthenticationManager authenticationManager;
-    SecurityContextRepository securityContextRepository;
-
-    public AuthService(UserRepository userRepository, DepartmentRepository departmentRepository,
-            PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager,
-            SecurityContextRepository securityContextRepository) {
-        this.userRepository = userRepository;
-        this.departmentRepository = departmentRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.authenticationManager = authenticationManager;
-        this.securityContextRepository = securityContextRepository;
-    }
+    private final UserRepository userRepository;
+    private final FacultyAndDepartmentService facultyService;
+    private final PasswordEncoder passwordEncoder;
+    private final SystemSettingsService settingsService;
 
     @Transactional
-    public void regester(SignUpRequest r) {
-        // regester logic
-        if (userRepository.existsByEmail(r.email())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "email already exists");
+    public void register(SignUpRequest r) {
+        if (!settingsService.getSettings().isRegistrationOpen()) {
+            throw forbidden("Registration is closed");
+        }
+        if (r.role() != Role.STUDENT && r.role() != Role.FACULTY_MEMBER) {
+            throw badRequest("Only students and faculty members can sign up");
         }
 
-        if (userRepository.existsByUniversityId(r.University_Id())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "university id already exists");
+        String email = r.email().trim().toLowerCase();
+        settingsService.requireAllowedEmail(email);
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw conflict("Email already exists");
         }
-
-        Department department = departmentRepository.findById(r.Department_Id())
-                .orElseThrow(() -> new EntityNotFoundException("Department not found with id: " + r.Department_Id()));
+        if (userRepository.existsByUniversityId(r.universityId())) {
+            throw conflict("University id already exists");
+        }
 
         User user = new User();
-        user.setFullName(r.name());
-        user.setEmail(r.email());
-        user.setUniversityId(r.University_Id());
+        user.setFullName(r.name().trim());
+        user.setEmail(email);
+        user.setUniversityId(r.universityId());
         user.setPasswordHash(passwordEncoder.encode(r.password()));
-        user.setDepartment(department);
-        if (r.role() != Role.STUDENT && r.role() != Role.FACULTY_MEMBER) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Public registration only allows STUDENT or FACULTY_MEMBER");
-        }
+        user.setDepartment(facultyService.requireDepartment(r.departmentId()));
         user.setRole(r.role());
-
         userRepository.save(user);
-    }
-
-    public void signin(SignInRequest request, HttpServletRequest httpRequest,
-            HttpServletResponse httpResponse) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        request.email().trim().toLowerCase(),
-                        request.password()));
-
-        httpRequest.getSession(true);
-        httpRequest.changeSessionId();
-
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(authentication);
-        SecurityContextHolder.setContext(context);
-
-        securityContextRepository.saveContext(context, httpRequest, httpResponse);
-    }
-
-    public void logout(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.invalidate();
-        }
-
-        SecurityContextHolder.clearContext();
     }
 }

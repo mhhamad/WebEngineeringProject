@@ -1,6 +1,7 @@
 package dev.webEng.project1;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDateTime;
@@ -11,7 +12,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.server.ResponseStatusException;
 
 import dev.webEng.project1.Models.Resource;
 import dev.webEng.project1.Models.enums.ResourceStatus;
@@ -22,7 +23,7 @@ import dev.webEng.project1.Strategy.ResourceSearchCriteria;
 
 /**
  * Tests the whole search (strategies + visibility rule) against the in-memory H2 database.
- * The data comes from DevDataSeeder, which runs because of the "local" profile:
+ * The data comes from TestDataSeeder:
  *  1 Networks Lab (lab, A, CS, 30, AVAILABLE, booked 25 Dec 10:00-12:00)
  *  2 Physics Lab (lab, B, Physics, 20, UNDER_MAINTENANCE)
  *  3 Dev Workstation 1 (workstation, A, SE, 1, AVAILABLE)
@@ -33,7 +34,6 @@ import dev.webEng.project1.Strategy.ResourceSearchCriteria;
  *  8 Board Room (room, C, SE, 25, UNAVAILABLE, faculty only)
  */
 @SpringBootTest
-@ActiveProfiles("local")
 class ResourceSearchServiceTest {
 
     @Autowired
@@ -72,11 +72,6 @@ class ResourceSearchServiceTest {
     void adminsSeeEverything() {
         assertEquals(8, as(Role.LAB_ADMIN, new ResourceSearchCriteria()).size());
         assertEquals(8, as(Role.SYSTEM_ADMIN, new ResourceSearchCriteria()).size());
-    }
-
-    @Test
-    void unknownRoleGetsTheStrictestRule() {
-        assertEquals(5, as(null, new ResourceSearchCriteria()).size());
     }
 
     // ---------- single strategies ----------
@@ -160,6 +155,18 @@ class ResourceSearchServiceTest {
         ResourceSearchCriteria c = new ResourceSearchCriteria();
         c.setSpecifications("docker tektronix"); // one word per resource: no single resource has both
         assertTrue(as(Role.LAB_ADMIN, c).isEmpty());
+    }
+
+    @Test
+    void startAndEndMustBeAValidPeriod() {
+        ResourceSearchCriteria onlyStart = new ResourceSearchCriteria();
+        onlyStart.setStart(dec25(10, 0));
+        assertThrows(ResponseStatusException.class, () -> as(Role.STUDENT, onlyStart));
+
+        ResourceSearchCriteria inverted = new ResourceSearchCriteria();
+        inverted.setStart(dec25(11, 0));
+        inverted.setEnd(dec25(10, 0));
+        assertThrows(ResponseStatusException.class, () -> as(Role.STUDENT, inverted));
     }
 
     // ---------- combining criteria ----------

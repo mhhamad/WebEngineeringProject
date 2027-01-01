@@ -2,6 +2,7 @@ package dev.webEng.project1.Strategy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
@@ -20,7 +21,6 @@ import jakarta.persistence.criteria.Subquery;
  *   - computer workstation : specifications, installedSoftware, operatingSystem
  *   - scientific equipment : model, serialNumber, usageInstructions, requiredTraining
  * Laboratories and meeting rooms have no such fields, so they never match this filter
- * Each type is checked with an "exists" subquery, so the query stays valid with joined inheritance
  */
 @Component
 public class SpecificationsSearchStrategy implements ResourceSearchStrategy {
@@ -32,38 +32,25 @@ public class SpecificationsSearchStrategy implements ResourceSearchStrategy {
             return null; // no condition
         }
         String[] words = text.trim().toLowerCase().split("\\s+");
+        return matches(ComputerWorkstation.class, words, "specifications", "installedSoftware", "operatingSystem")
+                .or(matches(ScientificEquipment.class, words,
+                        "model", "serialNumber", "usageInstructions", "requiredTraining"));
+    }
 
+    /** exists (a row of this type with the same id, where every word is in one of the fields) */
+    private <T extends Resource> Specification<Resource> matches(Class<T> type, String[] words, String... fields) {
         return (root, query, cb) -> {
-            // --- computer workstations ---
-            Subquery<Long> workstations = query.subquery(Long.class);
-            Root<ComputerWorkstation> ws = workstations.from(ComputerWorkstation.class);
-            List<Predicate> wsConditions = new ArrayList<>();
-            wsConditions.add(cb.equal(ws.get("id"), root.get("id")));
+            Subquery<Long> subquery = query.subquery(Long.class);
+            Root<T> typed = subquery.from(type);
+            List<Predicate> conditions = new ArrayList<>();
+            conditions.add(cb.equal(typed.get("id"), root.get("id")));
             for (String word : words) {
-                String p = "%" + word + "%";
-                wsConditions.add(cb.or(
-                        cb.like(cb.lower(ws.<String>get("specifications")), p),
-                        cb.like(cb.lower(ws.<String>get("installedSoftware")), p),
-                        cb.like(cb.lower(ws.<String>get("operatingSystem")), p)));
+                conditions.add(cb.or(Stream.of(fields)
+                        .map(field -> cb.like(cb.lower(typed.get(field)), "%" + word + "%"))
+                        .toArray(Predicate[]::new)));
             }
-            workstations.select(ws.<Long>get("id")).where(wsConditions.toArray(new Predicate[0]));
-
-            // --- scientific equipment ---
-            Subquery<Long> equipment = query.subquery(Long.class);
-            Root<ScientificEquipment> eq = equipment.from(ScientificEquipment.class);
-            List<Predicate> eqConditions = new ArrayList<>();
-            eqConditions.add(cb.equal(eq.get("id"), root.get("id")));
-            for (String word : words) {
-                String p = "%" + word + "%";
-                eqConditions.add(cb.or(
-                        cb.like(cb.lower(eq.<String>get("model")), p),
-                        cb.like(cb.lower(eq.<String>get("serialNumber")), p),
-                        cb.like(cb.lower(eq.<String>get("usageInstructions")), p),
-                        cb.like(cb.lower(eq.<String>get("requiredTraining")), p)));
-            }
-            equipment.select(eq.<Long>get("id")).where(eqConditions.toArray(new Predicate[0]));
-
-            return cb.or(cb.exists(workstations), cb.exists(equipment));
+            subquery.select(typed.get("id")).where(conditions.toArray(new Predicate[0]));
+            return cb.exists(subquery);
         };
     }
 }

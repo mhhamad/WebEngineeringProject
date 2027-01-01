@@ -8,13 +8,12 @@ import dev.webEng.project1.Models.User;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
-    Optional<User> findByEmail(String email);
+    /** Also finds accounts that were saved with capital letters in the email. */
+    Optional<User> findFirstByEmailIgnoreCase(String email);
 
-    boolean existsByEmail(String email);
-
-    boolean existsByUniversityId(Long universityId);
+    boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
 
-    boolean existsByUniversityIdAndIdNot(Long universityId, Long id);
+    boolean existsByUniversityId(Long universityId);
 }

@@ -1,14 +1,20 @@
 package dev.webEng.project1.Services;
 
+import static dev.webEng.project1.Services.Errors.badRequest;
+import static dev.webEng.project1.Services.Errors.conflict;
+import static dev.webEng.project1.Services.Errors.forbidden;
+import static dev.webEng.project1.Services.Errors.notFound;
+
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
+import dev.webEng.project1.DTO.BusyPeriod;
 import dev.webEng.project1.DTO.ReservationRequest;
 import dev.webEng.project1.Models.ApprovalHistory;
 import dev.webEng.project1.Models.Reservation;
@@ -21,154 +27,102 @@ import dev.webEng.project1.Repositories.ApprovalHistoryRepository;
 import dev.webEng.project1.Repositories.MaintenanceScheduleRepository;
 import dev.webEng.project1.Repositories.ReservationRepository;
 import dev.webEng.project1.Repositories.ResourceRepository;
-import dev.webEng.project1.Repositories.UserRepository;
+import lombok.RequiredArgsConstructor;
 
+/** Reservations of students and faculty members. */
 @Service
+@RequiredArgsConstructor
 public class ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final ResourceRepository resourceRepository;
-    private final UserRepository userRepository;
     private final MaintenanceScheduleRepository maintenanceRepository;
-    private final ApprovalHistoryRepository approvalHistoryRepository;
+    private final ApprovalHistoryRepository historyRepository;
+    private final SystemSettingsService settingsService;
 
-    public ReservationService(
-            ReservationRepository reservationRepository,
-            ResourceRepository resourceRepository,
-            UserRepository userRepository,
-            MaintenanceScheduleRepository maintenanceRepository,
-            ApprovalHistoryRepository approvalHistoryRepository) {
-        this.reservationRepository = reservationRepository;
-        this.resourceRepository = resourceRepository;
-        this.userRepository = userRepository;
-        this.maintenanceRepository = maintenanceRepository;
-        this.approvalHistoryRepository = approvalHistoryRepository;
+    /** When a resource is already taken from now on: reservations and maintenance, earliest first. */
+    public List<BusyPeriod> getUpcomingBusyPeriods(Long resourceId) {
+        LocalDateTime now = LocalDateTime.now();
+        List<BusyPeriod> periods = new ArrayList<>();
+        reservationRepository.findByResourceIdAndStatusInAndEndTimeAfter(resourceId, ReservationStatus.OPEN, now)
+                .forEach(r -> periods.add(new BusyPeriod("Reserved", r.getStartTime(), r.getEndTime())));
+        maintenanceRepository.findByResourceIdAndEndTimeAfter(resourceId, now)
+                .forEach(m -> periods.add(new BusyPeriod("Maintenance", m.getStartTime(), m.getEndTime())));
+        periods.sort(Comparator.comparing(BusyPeriod::startTime));
+        return periods;
     }
 
     @Transactional
-    public Reservation createReservation(Long userId, ReservationRequest request) {
-        User user = requireUser(userId);
-        Resource resource = resourceRepository.findByIdForUpdate(request.resourceId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Resource not found with id: " + request.resourceId()));
+    public Reservation createReservation(User user, ReservationRequest request) {
+        LocalDateTime start = request.startTime();
+        LocalDateTime end = request.endTime();
 
-        if (!request.startTime().isBefore(request.endTime())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Start time must be before end time");
+        // lock first, so two requests for the same slot run one after the other
+        resourceRepository.lockById(request.resourceId());
+        Resource resource = resourceRepository.findById(request.resourceId())
+                .orElseThrow(() -> notFound("Resource", request.resourceId()));
+
+        if (!start.isBefore(end)) {
+            throw badRequest("Start time must be before end time");
         }
-
-        if (!request.startTime().isAfter(LocalDateTime.now())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "The reservation must start in the future");
+        if (!start.isAfter(LocalDateTime.now())) {
+            throw badRequest("The reservation must start in the future");
         }
-
-        if (!request.startTime().toLocalDate().equals(request.endTime().toLocalDate())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "A reservation must start and end on the same day");
+        if (!start.toLocalDate().equals(end.toLocalDate())) {
+            throw badRequest("A reservation must start and end on the same day");
         }
-
+        int maxHours = settingsService.getSettings().getMaxReservationHours();
+        if (start.plusHours(maxHours).isBefore(end)) {
+            throw badRequest("A reservation cannot be longer than " + maxHours + " hours");
+        }
         LocalTime open = resource.effectiveOpenTime();
         LocalTime close = resource.effectiveCloseTime();
-        if (request.startTime().toLocalTime().isBefore(open)
-                || request.endTime().toLocalTime().isAfter(close)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "The reservation is outside the operating hours of this resource (" + open + " - " + close + ")");
+        if (start.toLocalTime().isBefore(open) || end.toLocalTime().isAfter(close)) {
+            throw badRequest("The reservation is outside the operating hours of this resource (" + open + " - " + close + ")");
         }
-
-        if (resource.getStatus() != ResourceStatus.AVAILABLE) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Resource is not available");
-        }
-
         if (user.getRole() == Role.STUDENT && !resource.isStudentAccessible()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "This resource is not accessible to students");
+            throw forbidden("This resource is not accessible to students");
+        }
+        if (resource.getStatus() != ResourceStatus.AVAILABLE) {
+            throw conflict("Resource is not available");
+        }
+        if (reservationRepository.existsOverlap(resource.getId(), start, end, 0L)) {
+            throw conflict("The requested time range overlaps another reservation");
+        }
+        if (maintenanceRepository.existsOverlap(resource.getId(), start, end)) {
+            throw conflict("The resource is under scheduled maintenance in the requested time range");
         }
 
-        if (reservationRepository.existsOverlap(
-                resource.getId(), request.startTime(), request.endTime(), 0L)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "The requested time range overlaps another reservation");
-        }
-
-        if (maintenanceRepository.existsOverlap(
-                resource.getId(), request.startTime(), request.endTime())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "The resource is under scheduled maintenance in the requested time range");
-        }
-
-        Reservation reservation = new Reservation();
+        Reservation reservation = new Reservation(); // its status is PENDING_APPROVAL
         reservation.setUser(user);
         reservation.setResource(resource);
-        reservation.setStartTime(request.startTime());
-        reservation.setEndTime(request.endTime());
+        reservation.setStartTime(start);
+        reservation.setEndTime(end);
         reservation.setPurpose(request.purpose().trim());
-        reservation.setStatus(ReservationStatus.PENDING_APPROVAL);
-        Reservation saved = reservationRepository.save(reservation);
-        recordHistory(saved, user, ReservationStatus.PENDING_APPROVAL);
-        return saved;
-    }
-
-    public List<Reservation> getMyReservations(Long userId) {
-        requireUser(userId);
-        return reservationRepository.findByUserIdOrderByStartTimeDesc(userId);
-    }
-
-    public Reservation getMyReservation(Long userId, Long reservationId) {
-        return requireOwnReservation(userId, reservationId);
-    }
-
-    @Transactional
-    public Reservation cancelMyReservation(Long userId, Long reservationId) {
-        Reservation reservation = requireOwnReservation(userId, reservationId);
-
-        if (reservation.getStatus() != ReservationStatus.PENDING_APPROVAL
-                && reservation.getStatus() != ReservationStatus.APPROVED) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Only pending or approved reservations can be cancelled");
-        }
-
-        if (!LocalDateTime.now().isBefore(reservation.getStartTime())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "A reservation can only be cancelled before its start time");
-        }
-
-        reservation.setStatus(ReservationStatus.CANCELLED);
-        Reservation saved = reservationRepository.save(reservation);
-        recordHistory(saved, reservation.getUser(), ReservationStatus.CANCELLED);
-        return saved;
-    }
-
-    /** Every status change of a reservation is written to approval_history */
-    private void recordHistory(Reservation reservation, User actor, ReservationStatus newStatus) {
-        ApprovalHistory history = new ApprovalHistory();
-        history.setReservation(reservation);
-        history.setActedBy(actor);
-        history.setAction(newStatus);
-        approvalHistoryRepository.save(history);
-    }
-
-    private Reservation requireOwnReservation(Long userId, Long reservationId) {
-        Reservation reservation = reservationRepository.findById(reservationId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Reservation not found with id: " + reservationId));
-
-        if (!reservation.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Reservation not found with id: " + reservationId);
-        }
-
+        reservationRepository.save(reservation);
+        historyRepository.save(new ApprovalHistory(reservation, user, null));
         return reservation;
     }
 
-    private User requireUser(Long userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "User not found with id: " + userId));
+    public List<Reservation> getMyReservations(User user) {
+        return reservationRepository.findByUserIdOrderByStartTimeDesc(user.getId());
     }
 
+    @Transactional
+    public Reservation cancelMyReservation(User user, Long reservationId) {
+        resourceRepository.lockByReservationId(reservationId); // an administrator may be deciding right now
+        Reservation reservation = reservationRepository.findById(reservationId)
+                .filter(r -> r.getUser().getId().equals(user.getId()))
+                .orElseThrow(() -> notFound("Reservation", reservationId));
+
+        if (!ReservationStatus.OPEN.contains(reservation.getStatus())) {
+            throw conflict("Only pending or approved reservations can be cancelled");
+        }
+        if (!LocalDateTime.now().isBefore(reservation.getStartTime())) {
+            throw conflict("A reservation can only be cancelled before its start time");
+        }
+        reservation.setStatus(ReservationStatus.CANCELLED);
+        historyRepository.save(new ApprovalHistory(reservation, user, null));
+        return reservation;
+    }
 }

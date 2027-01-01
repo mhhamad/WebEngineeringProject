@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,10 +25,7 @@ import dev.webEng.project1.Repositories.MaintenanceScheduleRepository;
 import dev.webEng.project1.Repositories.ReservationRepository;
 import dev.webEng.project1.Repositories.ResourceRepository;
 import dev.webEng.project1.Repositories.UserRepository;
-import dev.webEng.project1.DTO.ReservationStatisticsResponse;
-import dev.webEng.project1.DTO.ResourceUtilizationResponse;
 import dev.webEng.project1.Services.ReservationAdminService;
-import dev.webEng.project1.Services.ResourceAdminService;
 import dev.webEng.project1.Services.ReservationService;
 
 /**
@@ -38,7 +34,6 @@ import dev.webEng.project1.Services.ReservationService;
  * Resource 3 = Dev Workstation 1 (Software Engineering: labadmin must NOT manage it).
  */
 @SpringBootTest
-@ActiveProfiles("local")
 @Transactional
 class ReservationAdminServiceTest {
 
@@ -50,8 +45,6 @@ class ReservationAdminServiceTest {
     @Autowired
     private ReservationService reservationService;
     @Autowired
-    private ResourceAdminService resourceAdminService;
-    @Autowired
     private UserRepository userRepository;
     @Autowired
     private ResourceRepository resourceRepository;
@@ -61,7 +54,7 @@ class ReservationAdminServiceTest {
     private MaintenanceScheduleRepository maintenanceRepository;
 
     private User user(String email) {
-        return userRepository.findByEmail(email).orElseThrow();
+        return userRepository.findFirstByEmailIgnoreCase(email).orElseThrow();
     }
 
     private LocalDateTime tomorrowAt(int hour) {
@@ -70,7 +63,7 @@ class ReservationAdminServiceTest {
 
     /** A pending reservation of the student, tomorrow from startHour to startHour + 2. */
     private Reservation pending(long resourceId, int startHour) {
-        return reservationService.createReservation(user("student@test.local").getId(),
+        return reservationService.createReservation(user("student@test.local"),
                 new ReservationRequest(resourceId, tomorrowAt(startHour), tomorrowAt(startHour + 2), "Study"));
     }
 
@@ -150,17 +143,13 @@ class ReservationAdminServiceTest {
         Reservation other = pending(SE_RESOURCE, 14);
         Reservation mine = pending(CS_RESOURCE, 9);
 
-        List<Reservation> labAdminList = adminService.getReservations(user("labadmin@test.local"), null);
+        List<Reservation> labAdminList = adminService.getReservations(user("labadmin@test.local"));
         assertTrue(labAdminList.stream().allMatch(r -> r.getResource().getDepartment().getId().equals(1L)));
         assertTrue(labAdminList.stream().anyMatch(r -> r.getId().equals(mine.getId())));
         assertTrue(labAdminList.stream().noneMatch(r -> r.getId().equals(other.getId())));
 
-        List<Reservation> adminList = adminService.getReservations(user("admin@test.local"), null);
+        List<Reservation> adminList = adminService.getReservations(user("admin@test.local"));
         assertTrue(adminList.stream().anyMatch(r -> r.getId().equals(other.getId())));
-
-        List<Reservation> onlyPending = adminService.getReservations(user("admin@test.local"),
-                ReservationStatus.PENDING_APPROVAL);
-        assertTrue(onlyPending.stream().allMatch(r -> r.getStatus() == ReservationStatus.PENDING_APPROVAL));
     }
 
     // ---------- cancel / complete ----------
@@ -171,7 +160,7 @@ class ReservationAdminServiceTest {
         Reservation r = pending(CS_RESOURCE, 14);
         adminService.approve(labAdmin, r.getId());
 
-        Reservation cancelled = adminService.cancel(labAdmin, r.getId(), "Equipment failure");
+        Reservation cancelled = adminService.cancel(labAdmin, r.getId());
         assertEquals(ReservationStatus.CANCELLED, cancelled.getStatus());
         assertEquals(3, adminService.getHistory(labAdmin, r.getId()).size()); // requested, approved, cancelled
 
@@ -279,32 +268,32 @@ class ReservationAdminServiceTest {
     @Test
     void utilizationCountsReservationsAndApprovedHours() {
         User admin = user("admin@test.local");
-        ResourceUtilizationResponse before = resourceAdminService.getUtilization(admin, CS_RESOURCE);
+        List<Reservation> before = adminService.getReservations(admin, CS_RESOURCE);
 
         Reservation r = pending(CS_RESOURCE, 14); // 2 hours
         adminService.approve(admin, r.getId());
-        ResourceUtilizationResponse after = resourceAdminService.getUtilization(admin, CS_RESOURCE);
 
-        assertEquals(before.totalReservations() + 1, after.totalReservations());
-        assertEquals(before.reservationsByStatus().get(ReservationStatus.APPROVED) + 1,
-                after.reservationsByStatus().get(ReservationStatus.APPROVED));
-        assertEquals(before.reservedHours() + 2.0, after.reservedHours(), 0.001);
+        List<Reservation> after = adminService.getReservations(admin, CS_RESOURCE);
+        assertEquals(before.size() + 1, after.size());
+        assertEquals(adminService.countByStatus(before).get(ReservationStatus.APPROVED) + 1,
+                adminService.countByStatus(after).get(ReservationStatus.APPROVED));
+        assertEquals(adminService.reservedHours(before) + 2.0, adminService.reservedHours(after), 0.001);
     }
 
     @Test
     void resourceHistoryIsLimitedToManagers() {
         Reservation r = pending(CS_RESOURCE, 14);
 
-        List<Reservation> history = resourceAdminService.getReservationHistory(user("labadmin@test.local"), CS_RESOURCE);
+        List<Reservation> history = adminService.getReservations(user("labadmin@test.local"), CS_RESOURCE);
         assertTrue(history.stream().anyMatch(x -> x.getId().equals(r.getId())));
         assertTrue(history.stream().allMatch(x -> x.getResource().getId().equals(CS_RESOURCE)));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> resourceAdminService.getReservationHistory(user("labadmin@test.local"), SE_RESOURCE));
+                () -> adminService.getReservations(user("labadmin@test.local"), SE_RESOURCE));
         assertEquals(HttpStatus.FORBIDDEN, statusOf(e));
 
         e = assertThrows(ResponseStatusException.class,
-                () -> resourceAdminService.getUtilization(user("student@test.local"), CS_RESOURCE));
+                () -> adminService.getReservations(user("student@test.local"), CS_RESOURCE));
         assertEquals(HttpStatus.FORBIDDEN, statusOf(e));
     }
 
@@ -312,13 +301,15 @@ class ReservationAdminServiceTest {
     void statisticsCountOnlyWhatTheAdminManages() {
         User labAdmin = user("labadmin@test.local");
         User admin = user("admin@test.local");
-        ReservationStatisticsResponse labBefore = adminService.getStatistics(labAdmin);
-        ReservationStatisticsResponse adminBefore = adminService.getStatistics(admin);
+        int labBefore = adminService.getReservations(labAdmin).size();
+        int adminBefore = adminService.getReservations(admin).size();
 
         pending(SE_RESOURCE, 14); // another department
 
-        assertEquals(labBefore.totalReservations(), adminService.getStatistics(labAdmin).totalReservations());
-        assertEquals(adminBefore.totalReservations() + 1, adminService.getStatistics(admin).totalReservations());
-        assertEquals(labBefore.totalReservations(), adminService.getReservations(labAdmin, null).size());
+        assertEquals(labBefore, adminService.getReservations(labAdmin).size());
+        assertEquals(adminBefore + 1, adminService.getReservations(admin).size());
+        // every status is in the statistics, also the ones without reservations
+        assertEquals(ReservationStatus.values().length,
+                adminService.countByStatus(adminService.getReservations(labAdmin)).size());
     }
 }

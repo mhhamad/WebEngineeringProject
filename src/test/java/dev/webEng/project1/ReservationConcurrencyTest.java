@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.server.ResponseStatusException;
 
 import dev.webEng.project1.DTO.ReservationRequest;
@@ -37,7 +36,6 @@ import dev.webEng.project1.Services.ReservationService;
  * Resource 7 = Meeting Room Alpha (Computer Science), used by no other test; it is cleaned afterwards.
  */
 @SpringBootTest
-@ActiveProfiles("local")
 class ReservationConcurrencyTest {
 
     private static final long RESOURCE_ID = 7L;
@@ -64,7 +62,7 @@ class ReservationConcurrencyTest {
     }
 
     private User user(String email) {
-        return userRepository.findByEmail(email).orElseThrow();
+        return userRepository.findFirstByEmailIgnoreCase(email).orElseThrow();
     }
 
     private LocalDateTime slot(int hour) {
@@ -99,12 +97,12 @@ class ReservationConcurrencyTest {
 
     @Test
     void onlyOneOfManySimultaneousRequestsForTheSameSlotSucceeds() throws Exception {
-        Long userId = user("faculty@test.local").getId();
+        User faculty = user("faculty@test.local");
         ReservationRequest request = new ReservationRequest(RESOURCE_ID, slot(9), slot(10), "Meeting");
 
         List<Callable<Object>> tasks = new ArrayList<>();
         for (int i = 0; i < THREADS; i++) {
-            tasks.add(() -> reservationService.createReservation(userId, request));
+            tasks.add(() -> reservationService.createReservation(faculty, request));
         }
         List<Object> results = runTogether(tasks);
 
@@ -121,11 +119,11 @@ class ReservationConcurrencyTest {
 
     @Test
     void overlappingRequestsDoNotBothSucceed() throws Exception {
-        Long userId = user("faculty@test.local").getId();
+        User faculty = user("faculty@test.local");
         List<Callable<Object>> tasks = List.of(
-                () -> reservationService.createReservation(userId,
+                () -> reservationService.createReservation(faculty,
                         new ReservationRequest(RESOURCE_ID, slot(9), slot(11), "A")),
-                () -> reservationService.createReservation(userId,
+                () -> reservationService.createReservation(faculty,
                         new ReservationRequest(RESOURCE_ID, slot(10), slot(12), "B")));
         List<Object> results = runTogether(tasks);
 
@@ -135,7 +133,7 @@ class ReservationConcurrencyTest {
 
     @Test
     void aReservationIsApprovedOnlyOnceWhenTwoAdminsClickTogether() throws Exception {
-        Reservation pending = reservationService.createReservation(user("faculty@test.local").getId(),
+        Reservation pending = reservationService.createReservation(user("faculty@test.local"),
                 new ReservationRequest(RESOURCE_ID, slot(9), slot(10), "Meeting"));
         User admin = user("admin@test.local");
         User labAdmin = user("labadmin@test.local");

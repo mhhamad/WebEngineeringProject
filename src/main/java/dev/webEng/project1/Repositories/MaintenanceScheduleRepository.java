@@ -21,5 +21,10 @@ public interface MaintenanceScheduleRepository extends JpaRepository<Maintenance
                           @Param("start") LocalDateTime start,
                           @Param("end") LocalDateTime end);
 
+    boolean existsByResourceId(Long resourceId);
+
     List<MaintenanceSchedule> findByResourceIdOrderByStartTimeDesc(Long resourceId);
+
+    /** Maintenance of a resource that is not over yet. */
+    List<MaintenanceSchedule> findByResourceIdAndEndTimeAfter(Long resourceId, LocalDateTime time);
 }

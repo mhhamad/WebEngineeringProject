@@ -8,17 +8,16 @@ import java.time.LocalTime;
 
 import dev.webEng.project1.Models.enums.*;
 
-/**
- * Supertype. Each resource type has its own table (joined inheritance) holding
- * the
- * type-specific columns. Objects are created by ResourceFactory.
- * "Delete" = set status INACTIVE, so reservation history is kept.
- */
+/** Supertype. Each resource type has its own table (joined inheritance). Created by the factories. */
 @Entity
 @Getter
 @Setter
 @Inheritance(strategy = InheritanceType.JOINED)
-@Table(name = "resources")
+@Table(name = "resources", indexes = {
+        @Index(name = "idx_resources_department", columnList = "department_id"),
+        @Index(name = "idx_resources_type", columnList = "type"),
+        @Index(name = "idx_resources_status", columnList = "status")
+})
 public abstract class Resource {
 
     /** Operating hours used when a resource has none of its own */
@@ -43,7 +42,7 @@ public abstract class Resource {
 
     private Integer capacity;
 
-    private String imagePath; // the image URI
+    private String imagePath; // URL of the image, null when there is none
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -60,6 +59,11 @@ public abstract class Resource {
     @ManyToOne(optional = false)
     @JoinColumn(name = "department_id")
     private Department department;
+
+    /** Optional */
+    @ManyToOne
+    @JoinColumn(name = "category_id")
+    private ResourceCategory category;
 
     /** Opening time of this resource, or 08:00 when none is set */
     public LocalTime effectiveOpenTime() {

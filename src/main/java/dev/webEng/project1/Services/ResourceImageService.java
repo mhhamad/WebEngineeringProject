@@ -14,7 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import dev.webEng.project1.Models.Resource;
 import dev.webEng.project1.Models.User;
-import dev.webEng.project1.Repositories.ResourceRepository;
 
 /**
  * Resource images: upload (administrators) and download.
@@ -30,14 +29,11 @@ public class ResourceImageService {
 
     private static final String[] EXTENSIONS = {"png", "jpg"};
 
-    private final ResourceRepository resourceRepository;
     private final ResourceAdminService resourceAdminService;
     private final Path uploadDir;
 
-    public ResourceImageService(ResourceRepository resourceRepository,
-                                ResourceAdminService resourceAdminService,
+    public ResourceImageService(ResourceAdminService resourceAdminService,
                                 @Value("${app.upload-dir:uploads/resource-images}") String uploadDir) {
-        this.resourceRepository = resourceRepository;
         this.resourceAdminService = resourceAdminService;
         this.uploadDir = Path.of(uploadDir).toAbsolutePath().normalize();
     }
@@ -50,7 +46,7 @@ public class ResourceImageService {
     public Resource upload(User actor, Long resourceId, MultipartFile file) {
         Resource resource = resourceAdminService.getResource(actor, resourceId); // 403 / 404
 
-        if (file == null || file.isEmpty()) {
+        if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No image was uploaded");
         }
         if (file.getSize() > MAX_BYTES) {
@@ -76,8 +72,8 @@ public class ResourceImageService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "The image could not be saved");
         }
 
-        resource.setImagePath("/api/resources/" + resourceId + "/image");
-        return resourceRepository.save(resource);
+        resource.setImagePath("/resources/" + resourceId + "/image");
+        return resource;
     }
 
     /** Removes the stored image of a resource (used when the resource itself is deleted). */

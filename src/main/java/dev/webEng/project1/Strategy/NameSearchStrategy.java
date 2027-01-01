@@ -11,13 +11,12 @@ public class NameSearchStrategy implements ResourceSearchStrategy {
 
     @Override
     public Specification<Resource> build(ResourceSearchCriteria criteria) {
-        return (root, query, cb) -> {
-            String name = criteria.getName();
-            if (name == null || name.isBlank()) {
-                return null; // no condition: this rule does not filter anything
-            }
-            // lower(name) like '%text%'  (lower() so "lab" also finds "Lab 101")
-            return cb.like(cb.lower(root.get("name")), "%" + name.trim().toLowerCase() + "%");
-        };
+        String name = criteria.getName();
+        if (name == null || name.isBlank()) {
+            return null; // no condition
+        }
+        // lower(name) like '%text%'  (lower() so "lab" also finds "Lab 101")
+        String pattern = "%" + name.trim().toLowerCase() + "%";
+        return (root, query, cb) -> cb.like(cb.lower(root.get("name")), pattern);
     }
 }

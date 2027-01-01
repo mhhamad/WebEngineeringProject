@@ -9,11 +9,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import dev.webEng.project1.DTO.ReservationRequest;
+import dev.webEng.project1.DTO.SystemSettingsRequest;
 import dev.webEng.project1.Models.MaintenanceSchedule;
 import dev.webEng.project1.Models.Reservation;
 import dev.webEng.project1.Models.User;
@@ -23,6 +23,7 @@ import dev.webEng.project1.Repositories.ReservationRepository;
 import dev.webEng.project1.Repositories.ResourceRepository;
 import dev.webEng.project1.Repositories.UserRepository;
 import dev.webEng.project1.Services.ReservationService;
+import dev.webEng.project1.Services.SystemSettingsService;
 
 /**
  * Reservation rules on the seeded H2 data. All dates are relative to "now",
@@ -30,7 +31,6 @@ import dev.webEng.project1.Services.ReservationService;
  * Resource 3 = Dev Workstation 1 (AVAILABLE, students allowed).
  */
 @SpringBootTest
-@ActiveProfiles("local")
 @Transactional
 class ReservationServiceTest {
 
@@ -38,6 +38,8 @@ class ReservationServiceTest {
 
     @Autowired
     private ReservationService service;
+    @Autowired
+    private SystemSettingsService settingsService;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -48,7 +50,7 @@ class ReservationServiceTest {
     private MaintenanceScheduleRepository maintenanceRepository;
 
     private User student() {
-        return userRepository.findByEmail("student@test.local").orElseThrow();
+        return userRepository.findFirstByEmailIgnoreCase("student@test.local").orElseThrow();
     }
 
     private LocalDateTime tomorrowAt(int hour) {
@@ -65,27 +67,37 @@ class ReservationServiceTest {
 
     @Test
     void validReservationIsPendingApproval() {
-        Reservation r = service.createReservation(student().getId(), request(tomorrowAt(9), tomorrowAt(10)));
+        Reservation r = service.createReservation(student(), request(tomorrowAt(9), tomorrowAt(10)));
         assertEquals(ReservationStatus.PENDING_APPROVAL, r.getStatus());
     }
 
     @Test
     void reservationOutsideOperatingHoursIsRejected() {
         ResponseStatusException early = assertThrows(ResponseStatusException.class,
-                () -> service.createReservation(student().getId(), request(tomorrowAt(6), tomorrowAt(8))));
+                () -> service.createReservation(student(), request(tomorrowAt(6), tomorrowAt(8))));
         assertEquals(HttpStatus.BAD_REQUEST, statusOf(early));
         ResponseStatusException late = assertThrows(ResponseStatusException.class,
-                () -> service.createReservation(student().getId(), request(tomorrowAt(16), tomorrowAt(18))));
+                () -> service.createReservation(student(), request(tomorrowAt(16), tomorrowAt(18))));
         assertEquals(HttpStatus.BAD_REQUEST, statusOf(late));
         // exactly the opening hours are fine
-        Reservation ok = service.createReservation(student().getId(), request(tomorrowAt(8), tomorrowAt(17)));
+        Reservation ok = service.createReservation(student(), request(tomorrowAt(8), tomorrowAt(17)));
         assertEquals(ReservationStatus.PENDING_APPROVAL, ok.getStatus());
+    }
+
+    @Test
+    void reservationLongerThanTheSystemSettingIsRejected() {
+        settingsService.updateSettings(new SystemSettingsRequest(true, null, 2));
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.createReservation(student(), request(tomorrowAt(9), tomorrowAt(12))));
+        assertEquals(HttpStatus.BAD_REQUEST, statusOf(e));
+        // exactly the limit is fine
+        service.createReservation(student(), request(tomorrowAt(9), tomorrowAt(11)));
     }
 
     @Test
     void reservationOverSeveralDaysIsRejected() {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> service.createReservation(student().getId(),
+                () -> service.createReservation(student(),
                         request(tomorrowAt(9), tomorrowAt(10).plusDays(1))));
         assertEquals(HttpStatus.BAD_REQUEST, statusOf(e));
     }
@@ -94,7 +106,7 @@ class ReservationServiceTest {
     void reservationInThePastIsRejected() {
         LocalDateTime start = LocalDateTime.now().minusHours(3);
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> service.createReservation(student().getId(), request(start, start.plusHours(1))));
+                () -> service.createReservation(student(), request(start, start.plusHours(1))));
         assertEquals(HttpStatus.BAD_REQUEST, statusOf(e));
     }
 
@@ -109,31 +121,31 @@ class ReservationServiceTest {
 
         // overlaps the maintenance window 10:00-12:00
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> service.createReservation(student().getId(), request(tomorrowAt(11), tomorrowAt(13))));
+                () -> service.createReservation(student(), request(tomorrowAt(11), tomorrowAt(13))));
         assertEquals(HttpStatus.CONFLICT, statusOf(e));
 
         // right after the maintenance window it is fine
-        Reservation ok = service.createReservation(student().getId(), request(tomorrowAt(12), tomorrowAt(13)));
+        Reservation ok = service.createReservation(student(), request(tomorrowAt(12), tomorrowAt(13)));
         assertEquals(ReservationStatus.PENDING_APPROVAL, ok.getStatus());
     }
 
     @Test
     void overlappingReservationIsRejected() {
-        service.createReservation(student().getId(), request(tomorrowAt(9), tomorrowAt(11)));
+        service.createReservation(student(), request(tomorrowAt(9), tomorrowAt(11)));
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> service.createReservation(student().getId(), request(tomorrowAt(10), tomorrowAt(12))));
+                () -> service.createReservation(student(), request(tomorrowAt(10), tomorrowAt(12))));
         assertEquals(HttpStatus.CONFLICT, statusOf(e));
     }
 
     @Test
     void futureReservationCanBeCancelledAndFreesTheSlot() {
         User user = student();
-        Reservation r = service.createReservation(user.getId(), request(tomorrowAt(9), tomorrowAt(10)));
-        Reservation cancelled = service.cancelMyReservation(user.getId(), r.getId());
+        Reservation r = service.createReservation(user, request(tomorrowAt(9), tomorrowAt(10)));
+        Reservation cancelled = service.cancelMyReservation(user, r.getId());
         assertEquals(ReservationStatus.CANCELLED, cancelled.getStatus());
 
         // the same slot can be booked again
-        Reservation again = service.createReservation(user.getId(), request(tomorrowAt(9), tomorrowAt(10)));
+        Reservation again = service.createReservation(user, request(tomorrowAt(9), tomorrowAt(10)));
         assertEquals(ReservationStatus.PENDING_APPROVAL, again.getStatus());
     }
 
@@ -150,7 +162,7 @@ class ReservationServiceTest {
         reservationRepository.save(started);
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> service.cancelMyReservation(user.getId(), started.getId()));
+                () -> service.cancelMyReservation(user, started.getId()));
         assertEquals(HttpStatus.CONFLICT, statusOf(e));
     }
 }

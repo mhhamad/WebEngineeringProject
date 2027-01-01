@@ -8,18 +8,15 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import dev.webEng.project1.Models.User;
-// adapter between UserDetails(what spring security understand) and out model.user
-public class WebUserDetails implements UserDetails{
-    User user;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
+/** Adapter between UserDetails (what Spring Security understands) and our User entity. */
+@Getter
+@RequiredArgsConstructor
+public class WebUserDetails implements UserDetails {
 
-    public WebUserDetails(User user) {
-        this.user = user;
-    }
-
-    public User getUser() {
-        return user;
-    }
+    private final User user;
 
     @Override
     public String getUsername() {
@@ -33,14 +30,11 @@ public class WebUserDetails implements UserDetails{
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_"+user.getRole().name()));
+        return List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
     }
-
 
     @Override
     public boolean isEnabled() {
         return !user.isBlocked();
     }
-    
-    
 }

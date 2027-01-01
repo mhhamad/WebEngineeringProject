@@ -1,114 +1,82 @@
 package dev.webEng.project1.Services;
 
+import static dev.webEng.project1.Services.Errors.conflict;
+import static dev.webEng.project1.Services.Errors.notFound;
+
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import dev.webEng.project1.DTO.ProfileUpdateRequest;
-import dev.webEng.project1.DTO.UserUpdateRequest;
-import dev.webEng.project1.Models.Department;
 import dev.webEng.project1.Models.User;
-import dev.webEng.project1.Repositories.DepartmentRepository;
+import dev.webEng.project1.Models.enums.Role;
 import dev.webEng.project1.Repositories.UserRepository;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class UserService {
 
     private final UserRepository userRepository;
-    private final DepartmentRepository departmentRepository;
-
-    public UserService(UserRepository userRepository, DepartmentRepository departmentRepository) {
-        this.userRepository = userRepository;
-        this.departmentRepository = departmentRepository;
-    }
-
-    public User getUser(Long userId) {
-        return requireUser(userId);
-    }
+    private final SystemSettingsService settingsService;
 
     public List<User> getUsers() {
         return userRepository.findAll();
     }
 
-
+    /** Users change their own name and email. */
     @Transactional
-    public User updateCurrentUser(Long userId, ProfileUpdateRequest request) {
+    public User updateProfile(Long userId, ProfileUpdateRequest request) {
         User user = requireUser(userId);
-        String email = normalizeEmail(request.email());
-
-        ensureEmailAvailable(email, userId);
-
+        String email = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, userId)) {
+            throw conflict("Email already exists");
+        }
+        if (!email.equalsIgnoreCase(user.getEmail())) {
+            settingsService.requireAllowedEmail(email);
+        }
         user.setFullName(request.name().trim());
         user.setEmail(email);
-        return userRepository.save(user);
+        return user;
+    }
+
+    // ===== system administrator: adminId is their own id, so they cannot lock themselves out =====
+
+    @Transactional
+    public User changeRole(Long adminId, Long userId, Role role) {
+        User user = requireOtherUser(adminId, userId);
+        user.setRole(role);
+        return user;
     }
 
     @Transactional
-    public User updateUser(Long userId, UserUpdateRequest request) {//by admin
-        User user = requireUser(userId);
-        Department department = requireDepartment(request.departmentId());
-        String email = normalizeEmail(request.email());
-        
-        ensureEmailAvailable(email, userId);
-        ensureUniversityIdAvailable(request.universityId(), userId);
-
-        user.setFullName(request.name().trim());
-        user.setEmail(email);
-        user.setUniversityId(request.universityId());
-        user.setDepartment(department);
-        user.setRole(request.role());
-        return userRepository.save(user);
+    public User setBlocked(Long adminId, Long userId, boolean blocked) {
+        User user = requireOtherUser(adminId, userId);
+        user.setBlocked(blocked);
+        return user;
     }
 
     @Transactional
-    public User blockUser(Long userId) {
-        User user = requireUser(userId);
-        user.setBlocked(true);
-        return userRepository.save(user);
+    public void deleteUser(Long adminId, Long userId) {
+        try {
+            userRepository.delete(requireOtherUser(adminId, userId));
+            userRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw conflict("This user has reservations or decisions and cannot be deleted. Block the account instead.");
+        }
     }
 
-    @Transactional
-    public User unblockUser(Long userId) {
-        User user = requireUser(userId);
-        user.setBlocked(false);
-        return userRepository.save(user);
+    private User requireOtherUser(Long adminId, Long userId) {
+        if (adminId.equals(userId)) {
+            throw conflict("You cannot do this to your own account");
+        }
+        return requireUser(userId);
     }
 
-    @Transactional
-    public void deleteUser(Long userId) {
-        User user = requireUser(userId);
-        userRepository.delete(user);
-    }
-
-    //===== utilites =====
     private User requireUser(Long userId) {
         return userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "User not found with id: " + userId));
-    }
-
-    private Department requireDepartment(Long departmentId) {
-        return departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Department not found with id: " + departmentId));
-    }
-
-    private void ensureEmailAvailable(String email, Long userId) {
-        if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, userId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
-        }
-    }
-
-    private void ensureUniversityIdAvailable(Long universityId, Long userId) {
-        if (userRepository.existsByUniversityIdAndIdNot(universityId, userId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "University id already exists");
-        }
-    }
-
-    private String normalizeEmail(String email) {
-        return email.trim().toLowerCase();
+                .orElseThrow(() -> notFound("User", userId));
     }
 }

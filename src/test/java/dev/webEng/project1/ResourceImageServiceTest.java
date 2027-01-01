@@ -9,7 +9,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,8 +21,7 @@ import dev.webEng.project1.Services.ResourceImageService;
  * Image upload rules. Files are written to target/test-uploads (not to the real upload folder).
  * Resource 1 = Networks Lab (Computer Science), resource 3 = Dev Workstation 1 (Software Engineering).
  */
-@SpringBootTest(properties = "app.upload-dir=target/test-uploads")
-@ActiveProfiles("local")
+@SpringBootTest
 @Transactional
 class ResourceImageServiceTest {
 
@@ -36,7 +34,7 @@ class ResourceImageServiceTest {
     private UserRepository userRepository;
 
     private User user(String email) {
-        return userRepository.findByEmail(email).orElseThrow();
+        return userRepository.findFirstByEmailIgnoreCase(email).orElseThrow();
     }
 
     private byte[] withHeader(byte[] header, int totalSize) {
@@ -57,7 +55,7 @@ class ResourceImageServiceTest {
     void validPngIsStoredAndCanBeReadBack() {
         Resource r = service.upload(user("admin@test.local"), 1L,
                 file("lab.png", "image/png", withHeader(PNG_HEADER, 100)));
-        assertEquals("/api/resources/1/image", r.getImagePath());
+        assertEquals("/resources/1/image", r.getImagePath());
 
         ResourceImageService.StoredImage image = service.find(1L).orElseThrow();
         assertEquals("image/png", image.contentType());
@@ -135,6 +133,6 @@ class ResourceImageServiceTest {
         assertEquals(HttpStatus.FORBIDDEN, statusOf(e));
 
         Resource ok = service.upload(user("labadmin@test.local"), 1L, file("a.png", "image/png", png));
-        assertEquals("/api/resources/1/image", ok.getImagePath());
+        assertEquals("/resources/1/image", ok.getImagePath());
     }
 }

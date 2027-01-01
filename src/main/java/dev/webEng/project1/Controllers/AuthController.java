@@ -1,57 +1,65 @@
 package dev.webEng.project1.Controllers;
 
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
-import dev.webEng.project1.DTO.SignInRequest;
 import dev.webEng.project1.DTO.SignUpRequest;
-import dev.webEng.project1.DTO.UserResponse;
 import dev.webEng.project1.Services.AuthService;
-import dev.webEng.project1.security.WebUserDetails;
+import dev.webEng.project1.Services.FacultyAndDepartmentService;
+import dev.webEng.project1.Services.SystemSettingsService;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
-import java.io.IOException;
-
-@RestController
-@RequestMapping("/api/Auth")
+/** Sign-up, the sign-in page and the dashboard. Spring Security handles POST /login and /logout (see SecurityConfig). */
+@Controller
+@RequiredArgsConstructor
 public class AuthController {
-    AuthService authService;
 
-    public AuthController(AuthService authService) {
-        this.authService = authService;
+    private final AuthService authService;
+    private final FacultyAndDepartmentService facultyService;
+    private final SystemSettingsService settingsService;
+    private final FormHelper forms;
+
+    @GetMapping("/")
+    public String index() {
+        return "redirect:/home";
     }
 
+    @GetMapping("/home")
+    public String home() {
+        return "home";
+    }
+
+    @GetMapping("/login")
+    public String login() {
+        return "login";
+    }
+
+    @GetMapping("/signup")
+    public String signUpPage(Model model) {
+        model.addAttribute("registrationOpen", settingsService.getSettings().isRegistrationOpen());
+        model.addAttribute("faculties", facultyService.getFaculties());
+        model.addAttribute("departments", facultyService.getDepartments());
+        return "signup";
+    }
+
+    /** A new user is signed in at once. A refused form is shown again with the reason. */
     @PostMapping("/signup")
-    public void signup(@Valid @RequestBody SignUpRequest r,
-            HttpServletRequest request,
-            HttpServletResponse response) {
-        authService.regester(r);
-        authService.signin(new SignInRequest(r.email(), r.password()), request, response);
+    public String signUp(@ModelAttribute SignUpRequest form, HttpServletRequest request, Model model)
+            throws ServletException {
+        try {
+            authService.register(forms.validate(form));
+        } catch (ResponseStatusException refused) {
+            model.addAttribute("error", refused.getReason());
+            return signUpPage(model);
+        }
+        request.logout(); // starts a new session
+        request.login(form.email().trim(), form.password());
+        return "redirect:/home";
     }
-
-    @PostMapping("/signin")
-    public void signin(@Valid @RequestBody SignInRequest r, HttpServletRequest request, HttpServletResponse response) {
-        authService.signin(r, request, response);
-    }
-
-    @PostMapping("/Logout")
-    public void logout(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        authService.logout(request);
-        response.sendRedirect(request.getContextPath() + "/login");
-    }
-
-    @GetMapping("/me")
-    public ResponseEntity<UserResponse> me(@AuthenticationPrincipal WebUserDetails principal) {
-        // return user info
-        // Authenticated
-        return ResponseEntity.ok(UserResponse.from(principal.getUser()));
-    }
-
 }

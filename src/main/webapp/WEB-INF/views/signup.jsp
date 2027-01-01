@@ -1,112 +1,68 @@
-<%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Sign up</title>
-    <style>
-        body { font-family: Arial, sans-serif; background: #f4f6f8; display: grid; place-items: center; min-height: 100vh; margin: 0; }
-        main { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 3px 18px #0001; width: min(440px, calc(100% - 2rem)); }
-        label { display: block; margin-top: .8rem; }
-        input, select, button { box-sizing: border-box; width: 100%; padding: .7rem; margin-top: .35rem; }
-        button { border: 0; background: #175cd3; color: white; cursor: pointer; }
-        #message { min-height: 1.2rem; color: #b42318; margin-top: 1rem; }
-    </style>
-</head>
-<body>
-<main>
-    <h1>Sign up</h1>
-    <form id="signupForm">
-        <label>Full name
-            <input type="text" name="name" required autocomplete="name">
-        </label>
-        <label>Email
-            <input type="email" name="email" required autocomplete="email">
-        </label>
-        <label>University ID
-            <input type="number" name="University_Id" required>
-        </label>
-        <label>User type
-            <select name="role" required>
-                <option value="">Select user type</option>
-                <option value="STUDENT">Student</option>
-                <option value="FACULTY_MEMBER">Faculty member</option>
-            </select>
-        </label>
-        <label>Faculty
-            <select id="faculty" required>
-                <option value="">Select a faculty</option>
-            </select>
-        </label>
-        <label>Department
-            <select name="Department_Id" id="department" required>
-                <option value="">Select a department</option>
-            </select>
-        </label>
-        <label>Password
-            <input type="password" name="password" required minlength="6" autocomplete="new-password">
-        </label>
-        <button type="submit">Create account</button>
-    </form>
-    <p id="message" role="status"></p>
-    <p>Already have an account? <a href="<%= request.getContextPath() %>/login">Sign in</a></p>
-</main>
-<script>
-    const contextPath = "<%= request.getContextPath() %>";
-    const facultySelect = document.getElementById("faculty");
-    const departmentSelect = document.getElementById("department");
+<%@ page contentType="text/html;charset=UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="ui" tagdir="/WEB-INF/tags" %>
+<ui:page title="Sign up" mainClass="auth">
+    <section class="panel">
+        <h1>Sign up</h1>
+        <ui:messages/>
+        <c:choose>
+            <c:when test="${not registrationOpen}">
+                <p>Registration is closed. Contact the system administrator to get an account.</p>
+            </c:when>
+            <c:otherwise>
+                <form class="fields" method="post" action="<c:url value='/signup'/>">
+                    <label class="full">Full name
+                        <input type="text" name="name" value="<c:out value='${param.name}'/>" required maxlength="255" autocomplete="name">
+                    </label>
+                    <label class="full">University email
+                        <input type="email" name="email" value="<c:out value='${param.email}'/>" required maxlength="255" autocomplete="email">
+                    </label>
+                    <label class="full">University ID
+                        <input type="number" name="universityId" value="<c:out value='${param.universityId}'/>" min="1" required>
+                    </label>
+                    <label class="full">User type
+                        <select name="role" required>
+                            <option value="">Select user type</option>
+                            <option value="STUDENT" ${param.role == 'STUDENT' ? 'selected' : ''}>Student</option>
+                            <option value="FACULTY_MEMBER" ${param.role == 'FACULTY_MEMBER' ? 'selected' : ''}>Faculty member</option>
+                        </select>
+                    </label>
+                    <label class="full">Faculty
+                        <select id="faculty" name="facultyId" required>
+                            <option value="">Select a faculty</option>
+                            <ui:entity-options items="${faculties}" selected="${param.facultyId}"/>
+                        </select>
+                    </label>
+                    <label class="full">Department
+                        <select id="department" name="departmentId" required>
+                            <option value="">Select a department</option>
+                            <c:forEach items="${departments}" var="department">
+                                <option value="${department.id}" data-faculty="${department.faculty.id}" ${department.id == param.departmentId ? 'selected' : ''}><c:out value="${department.name}"/></option>
+                            </c:forEach>
+                        </select>
+                    </label>
+                    <label class="full">Password (at least 8 characters)
+                        <input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">
+                    </label>
+                    <button class="full" type="submit">Create account</button>
+                </form>
+                <script>
+                    // Only the departments of the selected faculty can be chosen
+                    const faculty = document.getElementById("faculty");
+                    const department = document.getElementById("department");
+                    const [placeholder, ...departments] = department.options;
 
-    async function loadFaculties() {
-        const response = await fetch(contextPath + "/api/faculties");
-        const faculties = await response.json();
-        faculties.forEach((faculty) => {
-            facultySelect.add(new Option(faculty.name, faculty.id));
-        });
-    }
+                    function showDepartments(selected) {
+                        department.replaceChildren(placeholder,
+                            ...departments.filter((option) => option.dataset.faculty === faculty.value));
+                        department.value = selected;
+                    }
 
-    facultySelect.addEventListener("change", async () => {
-        departmentSelect.replaceChildren(new Option("Select a department", ""));
-        if (!facultySelect.value) return;
-
-        const response = await fetch(contextPath + "/api/faculties/" + facultySelect.value + "/departments");
-        const departments = await response.json();
-        departments.forEach((department) => {
-            departmentSelect.add(new Option(department.name, department.id));
-        });
-    });
-
-    document.getElementById("signupForm").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const message = document.getElementById("message");
-        message.textContent = "";
-
-        const form = new FormData(event.currentTarget);
-        const response = await fetch(contextPath + "/api/Auth/signup", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify({
-                name: form.get("name"),
-                email: form.get("email"),
-                password: form.get("password"),
-                Department_Id: Number(form.get("Department_Id")),
-                University_Id: Number(form.get("University_Id")),
-                role: form.get("role")
-            })
-        });
-
-        if (response.ok) {
-            message.style.color = "#067647";
-            message.textContent = "Account created. Redirecting to homepage...";
-            setTimeout(() => window.location.href = contextPath + "/home", 800);
-            return;
-        }
-
-        message.textContent = "Could not create account. Check the details and try again.";
-    });
-
-    loadFaculties();
-</script>
-</body>
-</html>
+                    faculty.addEventListener("change", () => showDepartments(""));
+                    showDepartments(department.value);
+                </script>
+            </c:otherwise>
+        </c:choose>
+        <p style="margin-top: 1rem">Already have an account? <a href="<c:url value='/login'/>">Sign in</a></p>
+    </section>
+</ui:page>

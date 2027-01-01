@@ -15,7 +15,6 @@ Students and faculty members search for a resource and request a time slot. An a
 - [Design patterns](#design-patterns)
 - [Security](#security)
 - [Web pages](#web-pages)
-- [REST API](#rest-api)
 - [Tests](#tests)
 - [Current limitations](#current-limitations)
 
@@ -26,76 +25,84 @@ Students and faculty members search for a resource and request a time slot. An a
 | `STUDENT` | Search resources open to students, create reservations, view and cancel their own |
 | `FACULTY_MEMBER` | Same as a student, but can also see and reserve resources closed to students |
 | `LAB_ADMIN` | Manage resources, reservations and maintenance **of their own department only** |
-| `SYSTEM_ADMIN` | Manage resources, reservations and maintenance of every department, plus users, faculties and departments |
+| `SYSTEM_ADMIN` | Manage resources, reservations and maintenance of every department, plus users, faculties, departments, resource categories and system settings |
 
-Public sign-up only accepts `STUDENT` and `FACULTY_MEMBER`. Administrators cannot make reservations.
+Public sign-up only accepts `STUDENT` and `FACULTY_MEMBER`. A system administrator can then change a user's role on the Users page. Administrators cannot make reservations.
 
 ## Technology
 
 - Java 21, Spring Boot 4.2 (Web MVC, Data JPA, Security, Validation)
 - JSP and JSTL for the web pages
-- PostgreSQL as the main database, H2 in memory for local development and tests
+- PostgreSQL (hosted on Neon) as the database, and H2 in memory for the tests only
 - Lombok, and Maven through the included wrapper
 
 ## Running the project
 
-You need JDK 21. You do not need to install Maven.
-
-### Local profile (recommended for development)
-
-This uses an in-memory H2 database filled with sample data. Everything is reset when the application stops.
+You need JDK 21 and an internet connection for the database. You do not need to install Maven.
 
 Windows (PowerShell):
 
 ```powershell
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+.\mvnw.cmd spring-boot:run
 ```
 
 Linux, macOS or Git Bash:
 
 ```bash
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+./mvnw spring-boot:run
 ```
 
-Then open <http://localhost:8080/login> and sign in with one of the sample users. The password for all of them is `Passw0rd!`.
+Then open <http://localhost:8080>.
 
-| Email | Role |
-|---|---|
-| `student@test.local` | `STUDENT` |
-| `faculty@test.local` | `FACULTY_MEMBER` |
-| `labadmin@test.local` | `LAB_ADMIN` (Computer Science) |
-| `admin@test.local` | `SYSTEM_ADMIN` |
+The application connects to the shared PostgreSQL database configured in `src/main/resources/application.properties`. Hibernate updates the tables to match the entities (`ddl-auto=update`), so changes to the entities affect everyone who uses that database.
 
-### Default profile
+### The first system administrator
 
-Without a profile, the application connects to the shared PostgreSQL database configured in `src/main/resources/application.properties`. Hibernate updates the tables to match the entities (`ddl-auto=update`), so changes to the entities affect everyone who uses that database. No sample data is inserted.
+Sign-up cannot create administrators. In a new database, sign up normally and then run this once:
 
-### Settings
+```sql
+UPDATE users SET role = 'SYSTEM_ADMIN' WHERE email = 'your-email';
+```
+
+That account can then give other users an administrator role on the Users page.
+
+### Configuration
 
 | Property | Default | Meaning |
 |---|---|---|
 | `app.upload-dir` | `uploads/resource-images` | Folder where resource images are stored |
 | `spring.servlet.multipart.max-file-size` | `5MB` | Largest accepted image |
 
+A system administrator can change these on the Settings page, without a restart:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Registration open | Yes | Whether new users can sign up |
+| Allowed email domain | Blank | Blank accepts any email. `just.edu.jo` accepts only that domain and its subdomains |
+| Maximum reservation length | 24 hours | Longest single reservation |
+
 ## Project structure
 
 ```
 src/main/java/dev/webEng/project1/
-├── Controllers/    REST controllers, and PagesController for the JSP pages
+├── Controllers/    Web pages and forms
 ├── Services/       Business rules and permission checks
 ├── Repositories/   Database access (Spring Data JPA)
 ├── Models/         Entities, with their enums in Models/enums
-├── DTO/            Request and response objects
+├── DTO/            Form objects and their validation
 ├── Strategy/       Resource search filters (Strategy pattern)
-├── factory/        Resource creation (Factory Method pattern) and its validation
-├── security/       Connects the User entity to Spring Security
-└── config/         Security rules and the sample data for the local profile
+├── factory/        Resource creation (Factory Method pattern)
+├── security/       The signed-in user
+└── config/         Sign-in, sign-out and access rules
 src/main/webapp/WEB-INF/views/   JSP pages
-src/main/resources/              Configuration
-src/test/                        Tests
+src/main/webapp/WEB-INF/tags/    Parts shared by the pages, such as the layout (page.tag)
+src/main/resources/              Configuration, and the stylesheet in static/css/
+src/test/                        Tests, with their own sample data and configuration
 ```
 
 A request goes through the layers in this order: controller → service → repository → database.
+
+Every form works the same way: the controller calls a service through `FormHelper`, then redirects to a page that shows the success message or the reason for the refusal.
 
 ## Data model
 
@@ -107,6 +114,7 @@ erDiagram
     USER ||--o{ RESERVATION : makes
     RESOURCE ||--o{ RESERVATION : "is reserved by"
     RESOURCE ||--o{ MAINTENANCE_SCHEDULE : has
+    RESOURCE_CATEGORY |o--o{ RESOURCE : groups
     RESERVATION ||--o{ APPROVAL_HISTORY : records
     USER ||--o{ APPROVAL_HISTORY : "acts in"
 ```
@@ -121,6 +129,10 @@ erDiagram
 | `MEETING_ROOM` | `MeetingRoom` | Room number, seating capacity, facilities |
 
 A resource is `AVAILABLE`, `UNAVAILABLE`, `UNDER_MAINTENANCE` or `INACTIVE`.
+
+The four types are fixed, because each has its own fields and factory. Categories are free labels that a system administrator creates, such as "Research", and a resource can have one or none.
+
+The system settings are one row in their own table. Reservations, maintenance and resources have indexes on the columns used for overlap checks and searches.
 
 ## How reservations work
 
@@ -137,6 +149,7 @@ stateDiagram-v2
 A new reservation is accepted only if:
 
 - it starts in the future, and starts and ends on the same day
+- it is not longer than the maximum in the system settings
 - it is within the resource's opening hours (08:00 to 17:00 if the resource has none of its own)
 - the resource is `AVAILABLE`, and open to students if the user is a student
 - it does not overlap a pending or approved reservation, or scheduled maintenance
@@ -152,18 +165,23 @@ Other rules:
 
 **Simultaneous requests.** The resource's database row is locked while a reservation is created or decided. If two users request the same slot at the same moment, the requests run one after the other and only one succeeds.
 
+**Transactions.** A reservation and its approval history are saved in one transaction. If either fails, neither is saved.
+
 ## Design patterns
 
-**Factory Method** (`factory/`). `ResourceFactory` chooses the factory for the requested type, for example `LaboratoryFactory`. `AbstractResourceFactory` fills in the common fields and each subclass adds its own.
+**Factory Method** (`factory/`). `ResourceFactory` chooses the factory for the requested type, for example `LaboratoryFactory`. Each factory extends `AbstractResourceFactory`: its factory method `newResource()` creates the right class, and `checkRequiredFields()` checks the fields that this type needs.
 
 **Strategy** (`Strategy/`). Each search filter is a class that implements `ResourceSearchStrategy` and returns one query condition, or `null` if that filter was not used. `ResourceSearchService` receives all of them from Spring and combines them with AND. A new filter is a new `@Component` class, plus a field in `ResourceSearchCriteria` if it needs new input.
 
 ## Security
 
-- Users sign in with email and password. The login is kept in a server-side session, identified by a cookie.
+- Users sign in with email and password. Spring Security keeps the login in the `HttpSession`, and signing out invalidates that session.
 - Passwords are stored as BCrypt hashes.
 - `SecurityConfig` restricts URLs by role. The services check roles again, and also check that a lab administrator stays within their own department.
-- Blocked users cannot sign in.
+- Signed-out visitors are redirected to `/login`.
+- Blocked users cannot sign in, and a session that is already open stops working on its next request. Role changes also apply immediately.
+- System administrators cannot block, delete or change the role of their own account.
+- Text entered by users is escaped in the pages, and database queries use parameters.
 - Uploaded images must be JPEG or PNG. This is checked from the file's content, not only its name, and the server chooses the stored file name.
 
 ## Web pages
@@ -172,136 +190,19 @@ Other rules:
 |---|---|---|
 | `/login`, `/signup` | Sign in and sign up | Everyone |
 | `/home` | Dashboard with links for the user's role | Signed-in users |
-| `/admin/resources` | Manage resources, images and maintenance | Both admin roles |
+| `/resources` | Search resources with any combination of filters | Signed-in users |
+| `/resources/{id}` | Details and times already taken, with the reservation form for students and faculty members | Signed-in users |
+| `/profile` | View my details, change my name and email | Signed-in users |
+| `/reservations` | My upcoming and past reservations, cancel | `STUDENT`, `FACULTY_MEMBER` |
+| `/admin/reservations` | Statistics, and reservations by status | Both admin roles |
+| `/admin/reservations/{id}` | Approve, reject, cancel or complete, and the approval history | Both admin roles |
+| `/admin/resources` | Create, edit and delete resources, change status, upload images | Both admin roles |
+| `/admin/resources/{id}` | Utilization, reservation history and maintenance of a resource | Both admin roles |
+| `/admin/users` | View users, set roles, block, unblock, delete | `SYSTEM_ADMIN` |
 | `/admin/reference/faculties` | Manage faculties | `SYSTEM_ADMIN` |
 | `/admin/reference/departments` | Manage departments | `SYSTEM_ADMIN` |
-
-## REST API
-
-Requests and responses use JSON unless noted. Paths are case-sensitive. "Admins" means `LAB_ADMIN` (own department only) and `SYSTEM_ADMIN`.
-
-### Authentication: `/api/Auth`
-
-| Method | Path | Purpose | Access |
-|---|---|---|---|
-| POST | `/signup` | Register and sign in | Everyone |
-| POST | `/signin` | Sign in | Everyone |
-| POST | `/Logout` | Sign out and redirect to `/login` | Signed in |
-| GET | `/me` | Current user | Signed in |
-
-Sign-up body:
-
-```json
-{
-  "name": "Sample Student",
-  "email": "sample@example.com",
-  "password": "at-least-8-characters",
-  "Department_Id": 1,
-  "University_Id": 123456,
-  "role": "STUDENT"
-}
-```
-
-### Browsing resources: `/api/resources`
-
-| Method | Path | Purpose | Access |
-|---|---|---|---|
-| GET | `/search` | Search resources | Signed in |
-| GET | `/{id}` | Resource details | Signed in |
-| GET | `/{id}/image` | Resource image | Signed in |
-
-Search parameters, all optional: `name`, `type`, `facultyId`, `departmentId`, `location`, `minCapacity`, `status`, `specifications`, and `start` with `end` to find resources that are free in that period.
-
-```
-GET /api/resources/search?type=LABORATORY&minCapacity=20&start=2027-02-01T10:00:00&end=2027-02-01T12:00:00
-```
-
-Results depend on the role. Students see only resources open to them, and only administrators see `INACTIVE` ones.
-
-### Reservations: `/api/reservations`
-
-For `STUDENT` and `FACULTY_MEMBER`.
-
-| Method | Path | Purpose |
-|---|---|---|
-| POST | `/` (no trailing slash) | Request a reservation |
-| GET | `/mine` | List my reservations |
-| GET | `/{id}` | One of my reservations |
-| PATCH | `/{id}/cancel` | Cancel my reservation |
-
-```json
-{
-  "resourceId": 3,
-  "startTime": "2027-02-01T10:00:00",
-  "endTime": "2027-02-01T12:00:00",
-  "purpose": "Study"
-}
-```
-
-### Reservation decisions and maintenance: `/api/lab-admin`
-
-For admins.
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/reservations` | List reservations, optionally with `?status=` |
-| GET | `/reservations/{id}/history` | Status changes of a reservation |
-| PATCH | `/reservations/{id}/approve` | Approve |
-| PATCH | `/reservations/{id}/reject` | Reject, with body `{"reason": "..."}` |
-| PATCH | `/reservations/{id}/cancel` | Cancel, reason optional |
-| PATCH | `/reservations/{id}/complete` | Mark as completed |
-| GET | `/statistics` | Number of reservations by status |
-| GET, POST | `/resources/{id}/maintenance` | List or schedule maintenance |
-
-### Managing resources: `/api/admin/resources`
-
-For admins.
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/` (no trailing slash) | List resources, with the same filters as search |
-| POST | `/` (no trailing slash) | Create a resource |
-| GET | `/{id}` | Resource details |
-| PATCH | `/{id}` | Change only the fields that are sent |
-| DELETE | `/{id}` | Delete or deactivate |
-| PATCH | `/{id}/status` | Change the status |
-| POST | `/{id}/image` | Upload an image (multipart, field `file`) |
-| GET | `/{id}/reservations` | Reservation history |
-| GET | `/{id}/utilization` | Reservations by status and reserved hours |
-
-The same operations are also available under `/api/resources`, where the GET requests start with `/api/resources/admin`.
-
-### Users: `/api/users`
-
-| Method | Path | Purpose | Access |
-|---|---|---|---|
-| GET, PATCH | `/me` | View or edit my profile | Signed in |
-| GET | `/` (no trailing slash) | List users | `SYSTEM_ADMIN` |
-| GET, PATCH, DELETE | `/{id}` | View, edit or delete a user | `SYSTEM_ADMIN` |
-| PATCH | `/{id}/block`, `/{id}/unblock` | Block or unblock a user | `SYSTEM_ADMIN` |
-
-### Faculties and departments: `/api`
-
-| Method | Path | Purpose | Access |
-|---|---|---|---|
-| GET | `/faculties` | List faculties | Everyone |
-| GET | `/faculties/{id}/departments` | Departments of a faculty | Everyone |
-| POST | `/faculties` | Create a faculty | `SYSTEM_ADMIN` |
-| PATCH, DELETE | `/faculties/{id}` | Rename or delete a faculty | `SYSTEM_ADMIN` |
-| GET, POST | `/departments` | List or create departments | `SYSTEM_ADMIN` |
-| PATCH, DELETE | `/departments/{id}` | Edit or delete a department | `SYSTEM_ADMIN` |
-
-For faculties, the request body is the name as plain text, not a JSON object.
-
-### Common error codes
-
-| Code | Meaning |
-|---|---|
-| 400 | Invalid input |
-| 403 | Not signed in, or not allowed |
-| 404 | Not found, or not visible to this user |
-| 409 | Conflict, such as an overlapping reservation or a duplicate name |
-| 413, 415 | Image too large, or not a JPEG or PNG |
+| `/admin/categories` | Manage resource categories | `SYSTEM_ADMIN` |
+| `/admin/settings` | System settings | `SYSTEM_ADMIN` |
 
 ## Tests
 
@@ -309,10 +210,25 @@ For faculties, the request body is the name as plain text, not a JSON object.
 ./mvnw test
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd test`. The tests use the `local` profile, so they never touch the shared database. They cover reservation rules, simultaneous requests, administrator decisions, resource management, search, image upload and access by role.
+On Windows PowerShell, use `.\mvnw.cmd test`. The tests use an in-memory H2 database with their own sample data (`src/test/resources/config/application.properties`), so they never touch the shared database.
+
+| What is tested | Test class |
+|---|---|
+| Registration and login | `AuthServiceTest`, `PagesAccessTest`, `WorkflowTest` |
+| Role-based access | `PagesAccessTest` |
+| Resource creation with the Factory pattern | `ResourceAdminServiceTest` |
+| Searching with the Strategy pattern | `ResourceSearchServiceTest` |
+| Reservation and cancellation | `ReservationServiceTest`, `ReservationAdminServiceTest`, `WorkflowTest` |
+| Prevention of overlapping reservations | `ReservationServiceTest`, `WorkflowTest` |
+| Simultaneous reservation requests | `ReservationConcurrencyTest` |
+| Transaction integrity | `TransactionIntegrityTest` |
+| User management and profiles | `UserServiceTest` |
+| Image upload | `ResourceImageServiceTest`, `PagesAccessTest` |
+
+`WorkflowTest` goes through the whole process in the web pages: register, search, reserve, approve, reject, cancel and block.
 
 ## Current limitations
 
-- Searching, reserving and approving have no web pages yet. They work through the REST API, and the dashboard links to some of the raw API responses.
-- Opening a protected page without signing in returns a 403 error instead of redirecting to `/login`.
-- CSRF protection is turned off.
+- Forms have no CSRF tokens. The session cookie is `SameSite=Lax`, so browsers do not send it with forms submitted from other sites.
+- Email addresses are not verified by sending a message.
+- Resource images are stored on the computer that runs the application, not in the database. Another computer using the same database does not show them.

@@ -12,7 +12,11 @@ import java.time.LocalDateTime;
 @Entity
 @Getter
 @Setter
-@Table(name = "reservations")
+@Table(name = "reservations", indexes = {
+        @Index(name = "idx_reservations_resource_time", columnList = "resource_id, start_time, end_time"),
+        @Index(name = "idx_reservations_user", columnList = "user_id"),
+        @Index(name = "idx_reservations_status", columnList = "status")
+})
 public class Reservation {
 
     @Id

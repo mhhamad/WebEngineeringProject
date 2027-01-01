@@ -1,7 +1,9 @@
 package dev.webEng.project1;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,12 +15,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import dev.webEng.project1.DTO.ResourceRequest;
-import dev.webEng.project1.DTO.ResourceUpdateRequest;
 import dev.webEng.project1.Models.Laboratory;
 import dev.webEng.project1.Models.Resource;
 import dev.webEng.project1.Models.User;
@@ -27,7 +27,7 @@ import dev.webEng.project1.Models.enums.ResourceType;
 import dev.webEng.project1.Repositories.ResourceRepository;
 import dev.webEng.project1.Repositories.UserRepository;
 import dev.webEng.project1.Services.ResourceAdminService;
-import dev.webEng.project1.Strategy.ResourceSearchCriteria;
+import dev.webEng.project1.Services.ResourceCategoryService;
 
 /**
  * Tests the admin side of the resources (service level) on the seeded H2 data
@@ -36,19 +36,20 @@ import dev.webEng.project1.Strategy.ResourceSearchCriteria;
  * student@test.local (STUDENT).
  */
 @SpringBootTest
-@ActiveProfiles("local")
 @Transactional
 class ResourceAdminServiceTest {
 
     @Autowired
     private ResourceAdminService service;
     @Autowired
+    private ResourceCategoryService categoryService;
+    @Autowired
     private UserRepository userRepository;
     @Autowired
     private ResourceRepository resourceRepository;
 
     private User user(String email) {
-        return userRepository.findByEmail(email).orElseThrow();
+        return userRepository.findFirstByEmailIgnoreCase(email).orElseThrow();
     }
 
     private ResourceRequest labRequest(String labNumber, Long departmentId) {
@@ -74,12 +75,12 @@ class ResourceAdminServiceTest {
 
     @Test
     void systemAdminSeesAllResources() {
-        assertEquals(8, service.getResources(user("admin@test.local"), new ResourceSearchCriteria()).size());
+        assertEquals(8, service.getResources(user("admin@test.local")).size());
     }
 
     @Test
     void labAdminSeesOnlyHisDepartment() {
-        Set<String> names = service.getResources(user("labadmin@test.local"), new ResourceSearchCriteria())
+        Set<String> names = service.getResources(user("labadmin@test.local"))
                 .stream().map(Resource::getName).collect(Collectors.toSet());
         assertEquals(Set.of("Networks Lab", "Faculty Workstation", "Meeting Room Alpha"), names);
     }
@@ -87,7 +88,7 @@ class ResourceAdminServiceTest {
     @Test
     void studentCannotManageResources() {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> service.getResources(user("student@test.local"), new ResourceSearchCriteria()));
+                () -> service.getResources(user("student@test.local")));
         assertEquals(HttpStatus.FORBIDDEN, statusOf(e));
     }
 
@@ -133,33 +134,49 @@ class ResourceAdminServiceTest {
     // ---------- update ----------
 
     @Test
-    void patchChangesOnlyTheSentFields() {
-        ResourceUpdateRequest req = new ResourceUpdateRequest();
-        req.setName("Networks Lab (renovated)");
-        req.setCapacity(35);
+    void updateChangesCommonAndTypeFields() {
+        ResourceRequest req = labRequest("A-102", 1L);
+        req.setSupervisor("Dr. Updated");
         Resource updated = service.updateResource(user("admin@test.local"), 1L, req);
-        assertEquals("Networks Lab (renovated)", updated.getName());
-        assertEquals(35, updated.getCapacity());
-        assertEquals("Building A, Floor 1", updated.getLocation()); // untouched
-        assertEquals("A-101", ((Laboratory) updated).getLabNumber()); // untouched
+
+        assertEquals("New Lab A-102", updated.getName());
+        assertEquals(10, updated.getCapacity());
+        assertEquals("Dr. Updated", ((Laboratory) updated).getSupervisor());
+        assertEquals(ResourceStatus.AVAILABLE, updated.getStatus()); // has its own form
     }
 
     @Test
-    void fieldsOfAnotherTypeAreRejected() {
-        ResourceUpdateRequest req = new ResourceUpdateRequest();
-        req.setRoomNumber("X-1"); // resource 1 is a laboratory
+    void fieldsOfTheTypeAreRequired() {
+        ResourceRequest req = labRequest(" ", 1L);
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> service.updateResource(user("admin@test.local"), 1L, req));
+                () -> service.createResource(user("admin@test.local"), req));
+        assertEquals(HttpStatus.BAD_REQUEST, statusOf(e));
+
+        // resource 3 is a workstation, whatever type the form says
+        e = assertThrows(ResponseStatusException.class,
+                () -> service.updateResource(user("admin@test.local"), 3L, labRequest("Z-3", 2L)));
         assertEquals(HttpStatus.BAD_REQUEST, statusOf(e));
     }
 
     @Test
     void closeTimeMustBeAfterOpenTime() {
-        ResourceUpdateRequest req = new ResourceUpdateRequest();
-        req.setCloseTime(LocalTime.of(7, 0)); // the lab opens at 08:00
+        ResourceRequest req = labRequest("A-101", 1L);
+        req.setCloseTime(LocalTime.of(7, 0)); // it opens at 08:00
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> service.updateResource(user("admin@test.local"), 1L, req));
         assertEquals(HttpStatus.BAD_REQUEST, statusOf(e));
+    }
+
+    @Test
+    void aResourceCanHaveACategory() {
+        Long categoryId = categoryService.createCategory("Research").getId();
+        ResourceRequest req = labRequest("Z-4", 1L);
+        req.setCategoryId(categoryId);
+        Resource lab = service.createResource(user("admin@test.local"), req);
+        assertEquals("Research", lab.getCategory().getName());
+
+        req.setCategoryId(null); // "None" in the form
+        assertNull(service.updateResource(user("admin@test.local"), lab.getId(), req).getCategory());
     }
 
     // ---------- delete and status ----------
@@ -167,8 +184,7 @@ class ResourceAdminServiceTest {
     @Test
     void resourceWithReservationsIsOnlyDeactivated() {
         // resource 1 has a reservation in the seeded data
-        assertEquals(ResourceAdminService.DeleteOutcome.DEACTIVATED,
-                service.deleteResource(user("admin@test.local"), 1L));
+        assertFalse(service.deleteResource(user("admin@test.local"), 1L));
         Resource resource = resourceRepository.findById(1L).orElseThrow(); // still in the database
         assertEquals(ResourceStatus.INACTIVE, resource.getStatus());
     }
@@ -176,8 +192,7 @@ class ResourceAdminServiceTest {
     @Test
     void resourceWithMaintenanceIsOnlyDeactivated() {
         // resource 5 has a maintenance window in the seeded data and no reservation
-        assertEquals(ResourceAdminService.DeleteOutcome.DEACTIVATED,
-                service.deleteResource(user("admin@test.local"), 5L));
+        assertFalse(service.deleteResource(user("admin@test.local"), 5L));
         assertEquals(ResourceStatus.INACTIVE, resourceRepository.findById(5L).orElseThrow().getStatus());
     }
 
@@ -186,7 +201,7 @@ class ResourceAdminServiceTest {
         Resource created = service.createResource(user("admin@test.local"), labRequest("Z-9", 3L));
         Long id = created.getId();
 
-        assertEquals(ResourceAdminService.DeleteOutcome.DELETED, service.deleteResource(user("admin@test.local"), id));
+        assertTrue(service.deleteResource(user("admin@test.local"), id));
         assertTrue(resourceRepository.findById(id).isEmpty());
     }
 

@@ -1,121 +1,115 @@
 package dev.webEng.project1.Services;
 
+import static dev.webEng.project1.Services.Errors.conflict;
+import static dev.webEng.project1.Services.Errors.notFound;
+import static dev.webEng.project1.Services.Errors.requireName;
+
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import dev.webEng.project1.DTO.DepartmentRequest;
 import dev.webEng.project1.Models.Department;
 import dev.webEng.project1.Models.Faculty;
 import dev.webEng.project1.Repositories.DepartmentRepository;
 import dev.webEng.project1.Repositories.FacultyRepository;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class FacultyAndDepartmentService {
 
     private final FacultyRepository facultyRepository;
     private final DepartmentRepository departmentRepository;
 
-    public FacultyAndDepartmentService(FacultyRepository facultyRepository, DepartmentRepository departmentRepository) {
-        this.facultyRepository = facultyRepository;
-        this.departmentRepository = departmentRepository;
-    }
+    // ==================== faculties ====================
 
     public List<Faculty> getFaculties() {
         return facultyRepository.findAll();
     }
 
-    private Faculty requireFaculty(Long facultyId) {// utility method
-        return facultyRepository.findById(facultyId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Faculty not found with id: " + facultyId));
-    }
-
-    public List<Department> getFacultyDepartments(Long facultyId) {
-        requireFaculty(facultyId);
-        return departmentRepository.findByFacultyId(facultyId);
-    }
-
     @Transactional
     public Faculty createFaculty(String name) {
-        name = name.trim();
-
+        name = requireName(name);
         if (facultyRepository.existsByNameIgnoreCase(name)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Faculty already exists");
+            throw conflict("Faculty already exists");
         }
-
         Faculty faculty = new Faculty();
         faculty.setName(name);
         return facultyRepository.save(faculty);
     }
 
     @Transactional
-    public Faculty updateFaculty(Long facultyId, String name) {
+    public void updateFaculty(Long facultyId, String name) {
         Faculty faculty = requireFaculty(facultyId);
-        name = name.trim();
-
+        name = requireName(name);
         if (facultyRepository.existsByNameIgnoreCaseAndIdNot(name, facultyId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Faculty already exists");
+            throw conflict("Faculty already exists");
         }
-
         faculty.setName(name);
-        return facultyRepository.save(faculty);
     }
 
     @Transactional
     public void deleteFaculty(Long facultyId) {
-        Faculty faculty = requireFaculty(facultyId);
-        facultyRepository.delete(faculty);
+        try {
+            facultyRepository.delete(requireFaculty(facultyId));
+            facultyRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw conflict("This faculty has departments and cannot be deleted");
+        }
     }
+
+    // ==================== departments ====================
 
     public List<Department> getDepartments() {
         return departmentRepository.findAll();
     }
 
     @Transactional
-    public Department createDepartment(DepartmentRequest request) {
-        Faculty faculty = requireFaculty(request.facultyId());
-        String name = request.name().trim();
-
-        if (departmentRepository.existsByFacultyIdAndNameIgnoreCase(faculty.getId(), name)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Department already exists in this faculty");
+    public Department createDepartment(String name, Long facultyId) {
+        name = requireName(name);
+        Faculty faculty = requireFaculty(facultyId);
+        if (departmentRepository.existsByFacultyIdAndNameIgnoreCase(facultyId, name)) {
+            throw conflict("Department already exists in this faculty");
         }
-
         Department department = new Department();
         department.setName(name);
         department.setFaculty(faculty);
         return departmentRepository.save(department);
     }
 
-    private Department requireDepartment(Long departmentId) {
-        return departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Department not found with id: " + departmentId));
-    }
-
     @Transactional
-    public Department updateDepartment(Long departmentId, DepartmentRequest request) {
+    public void updateDepartment(Long departmentId, String name, Long facultyId) {
         Department department = requireDepartment(departmentId);
-        Faculty faculty = requireFaculty(request.facultyId());
-        String name = request.name().trim();
-
-        if (departmentRepository.existsByFacultyIdAndNameIgnoreCaseAndIdNot(
-                faculty.getId(), name, departmentId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Department already exists in this faculty");
+        name = requireName(name);
+        Faculty faculty = requireFaculty(facultyId);
+        if (departmentRepository.existsByFacultyIdAndNameIgnoreCaseAndIdNot(facultyId, name, departmentId)) {
+            throw conflict("Department already exists in this faculty");
         }
-
         department.setName(name);
         department.setFaculty(faculty);
-        return departmentRepository.save(department);
     }
 
     @Transactional
     public void deleteDepartment(Long departmentId) {
-        Department department = requireDepartment(departmentId);
-        departmentRepository.delete(department);
+        try {
+            departmentRepository.delete(requireDepartment(departmentId));
+            departmentRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw conflict("This department has users or resources and cannot be deleted");
+        }
     }
 
+    // ==================== helpers ====================
+
+    private Faculty requireFaculty(Long facultyId) {
+        return facultyRepository.findById(facultyId)
+                .orElseThrow(() -> notFound("Faculty", facultyId));
+    }
+
+    public Department requireDepartment(Long departmentId) {
+        return departmentRepository.findById(departmentId)
+                .orElseThrow(() -> notFound("Department", departmentId));
+    }
 }

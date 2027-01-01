@@ -11,12 +11,9 @@ public class TypeSearchStrategy implements ResourceSearchStrategy {
 
     @Override
     public Specification<Resource> build(ResourceSearchCriteria criteria) {
-        return (root, query, cb) -> {
-            if (criteria.getType() == null) {
-                return null; // no condition
-            }
-            // type = 'LABORATORY'
-            return cb.equal(root.get("type"), criteria.getType());
-        };
+        if (criteria.getType() == null) {
+            return null; // no condition
+        }
+        return (root, query, cb) -> cb.equal(root.get("type"), criteria.getType());
     }
 }

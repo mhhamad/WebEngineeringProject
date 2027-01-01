@@ -4,14 +4,14 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
-
 import java.time.LocalDateTime;
 
 /** A time window in which the resource cannot be reserved. */
 @Entity
 @Getter
 @Setter
-@Table(name = "maintenance_schedules")
+@Table(name = "maintenance_schedules", indexes =
+        @Index(name = "idx_maintenance_resource_time", columnList = "resource_id, start_time, end_time"))
 public class MaintenanceSchedule {
 
     @Id

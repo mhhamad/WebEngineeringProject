@@ -1,6 +1,5 @@
 package dev.webEng.project1.Models;
 
-
 import dev.webEng.project1.Models.enums.Role;
 import jakarta.persistence.*;
 import lombok.Getter;

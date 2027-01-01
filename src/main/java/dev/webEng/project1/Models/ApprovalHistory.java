@@ -2,6 +2,7 @@ package dev.webEng.project1.Models;
 
 import jakarta.persistence.*;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
@@ -12,6 +13,7 @@ import dev.webEng.project1.Models.enums.ReservationStatus;
 @Entity
 @Getter
 @Setter
+@NoArgsConstructor
 @Table(name = "approval_history")
 public class ApprovalHistory {
 
@@ -35,4 +37,12 @@ public class ApprovalHistory {
     private String reason;
 
     private LocalDateTime actedAt = LocalDateTime.now();
+
+    /** Records the status that the reservation has now. */
+    public ApprovalHistory(Reservation reservation, User actedBy, String reason) {
+        this.reservation = reservation;
+        this.actedBy = actedBy;
+        this.action = reservation.getStatus();
+        this.reason = reason;
+    }
 }
