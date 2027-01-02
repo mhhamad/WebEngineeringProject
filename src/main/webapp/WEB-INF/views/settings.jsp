@@ -6,6 +6,8 @@
     <ui:messages/>
     <form class="panel" method="post" action="<c:url value='/admin/settings'/>">
         <div class="fields">
+            <%-- An unticked checkbox sends nothing. With this field, Spring reads that as false --%>
+            <input type="hidden" name="_registrationOpen" value="on">
             <label class="full">
                 <input type="checkbox" name="registrationOpen" value="true" ${settings.registrationOpen ? 'checked' : ''}>New users can sign up
             </label>

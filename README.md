@@ -107,7 +107,7 @@ Every form works the same way: the controller calls a service through `FormHelpe
 ## Data model
 
 ```mermaid
-erDiagram
+ERDiagram
     FACULTY ||--o{ DEPARTMENT : has
     DEPARTMENT ||--o{ USER : "belongs to"
     DEPARTMENT ||--o{ RESOURCE : owns

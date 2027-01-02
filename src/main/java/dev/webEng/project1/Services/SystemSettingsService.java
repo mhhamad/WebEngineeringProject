@@ -34,8 +34,10 @@ public class SystemSettingsService {
 
     /** Refuses an email outside the allowed domain. Subdomains are accepted. */
     public void requireAllowedEmail(String email) {
-        String domain = getSettings().getAllowedEmailDomain();
-        if (domain != null && !email.endsWith("@" + domain) && !email.endsWith("." + domain)) {
+        String domain = getSettings().getAllowedEmailDomain();//just.edu.jo
+        if (domain != null &&
+                !email.endsWith("@" + domain) &&
+                !email.endsWith("." + domain)) {
             throw badRequest("Only " + domain + " email addresses are allowed");
         }
     }

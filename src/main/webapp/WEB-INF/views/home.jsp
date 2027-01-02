@@ -5,17 +5,20 @@
     <h1>Welcome, <c:out value="${currentUser.fullName}"/></h1>
     <p class="muted">
         <ui:badge value="${currentUser.role}"/>
+           
+        <c:if test="${!isSystem}">
         <c:out value="${currentUser.department.name}"/>, <c:out value="${currentUser.department.faculty.name}"/>
+        </c:if>
     </p>
 
     <div class="cards">
-        <section class="panel">
-            <h2>Browse resources</h2>
-            <p>Search laboratories, workstations, equipment and meeting rooms.</p>
-            <a class="button" href="<c:url value='/resources'/>">Find a resource</a>
-        </section>
 
         <c:if test="${isReserver}">
+            <section class="panel">
+                <h2>Browse resources</h2>
+                <p>Search laboratories, workstations, equipment and meeting rooms.</p>
+                <a class="button" href="<c:url value='/resources'/>">Find a resource</a>
+            </section>
             <section class="panel">
                 <h2>My reservations</h2>
                 <p>Follow your requests, cancel them, and see your history.</p>
@@ -44,7 +47,7 @@
             </section>
             <section class="panel">
                 <h2>Faculties and departments</h2>
-                <p>Keep the university structure up to date.</p>
+                <p>Manage departments and faculties.</p>
                 <div class="actions">
                     <a class="button" href="<c:url value='/admin/reference/faculties'/>">Faculties</a>
                     <a class="button" href="<c:url value='/admin/reference/departments'/>">Departments</a>
@@ -60,10 +63,10 @@
             </section>
         </c:if>
 
-        <section class="panel">
-            <h2>Profile</h2>
-            <p>View your details and change your name or email.</p>
-            <a class="button" href="<c:url value='/profile'/>">Open my profile</a>
-        </section>
+        <%-- <section class="panel">
+        <h2>Profile</h2>
+        <p>View your details and change your name or email.</p>
+        <a class="button" href="<c:url value='/profile'/>">Open my profile</a>
+        </section>  --%>
     </div>
 </ui:page>

@@ -17,7 +17,7 @@ public class WebUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String email) {
         return userRepository.findFirstByEmailIgnoreCase(email)
-                .map(WebUserDetails::new)
+                .map((user) -> new WebUserDetails(user))
                 .orElseThrow(() -> new UsernameNotFoundException("Invalid email or password"));
     }
 }

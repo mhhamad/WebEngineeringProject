@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 
 /** Sign-up, the sign-in page and the dashboard. Spring Security handles POST /login and /logout (see SecurityConfig). */
 @Controller
-@RequiredArgsConstructor
+@RequiredArgsConstructor // make construcor for final and and @notnull fields  
 public class AuthController {
 
     private final AuthService authService;
@@ -53,7 +53,7 @@ public class AuthController {
     public String signUp(@ModelAttribute SignUpRequest form, HttpServletRequest request, Model model)
             throws ServletException {
         try {
-            authService.register(forms.validate(form));
+            authService.register(forms.validate(form));// same job as @valid annotation
         } catch (ResponseStatusException refused) {
             model.addAttribute("error", refused.getReason());
             return signUpPage(model);

@@ -61,7 +61,7 @@ public class ReservationController {
             model.addAttribute("error", "Some filters are not valid.");
         } else {
             try {
-                resources = searchService.search(criteria, user.getRole());
+                resources = searchService.search(criteria, user.getRole()); // the service 
             } catch (ResponseStatusException refused) {
                 model.addAttribute("error", refused.getReason());
             }

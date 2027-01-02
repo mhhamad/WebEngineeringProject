@@ -1,9 +1,10 @@
 <%@ page contentType="text/html;charset=UTF-8" %>
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %> <!-- JSTL -->
 <%@ taglib prefix="ui" tagdir="/WEB-INF/tags" %>
 <ui:page title="Sign in" mainClass="auth">
     <section class="panel">
         <h1>Sign in</h1>
+        
         <ui:messages/>
         <form class="fields" method="post" action="<c:url value='/login'/>">
             <label class="full">Email

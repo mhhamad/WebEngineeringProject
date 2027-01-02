@@ -21,8 +21,8 @@
     <c:choose>
         <c:when test="${not empty currentUser}">
             <nav aria-label="Main">
-                <a href="<c:url value='/resources'/>">Browse</a>
                 <c:if test="${isReserver}">
+                    <a href="<c:url value='/resources'/>">Browse</a>
                     <a href="<c:url value='/reservations'/>">My reservations</a>
                 </c:if>
                 <c:if test="${isAdmin}">

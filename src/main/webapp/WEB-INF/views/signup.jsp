@@ -18,7 +18,7 @@
                         <input type="email" name="email" value="<c:out value='${param.email}'/>" required maxlength="255" autocomplete="email">
                     </label>
                     <label class="full">University ID
-                        <input type="number" name="universityId" value="<c:out value='${param.universityId}'/>" min="1" required>
+                        <input type="text" name="universityId" value="<c:out value='${param.universityId}'/>" min="1" required>
                     </label>
                     <label class="full">User type
                         <select name="role" required>
@@ -37,7 +37,8 @@
                         <select id="department" name="departmentId" required>
                             <option value="">Select a department</option>
                             <c:forEach items="${departments}" var="department">
-                                <option value="${department.id}" data-faculty="${department.faculty.id}" ${department.id == param.departmentId ? 'selected' : ''}><c:out value="${department.name}"/></option>
+                                <option value="${department.id}" data-faculty="${department.faculty.id}" ${department.id == param.departmentId ? 'selected' : ''}>
+                                    <c:out value="${department.name}"/></option>
                             </c:forEach>
                         </select>
                     </label>

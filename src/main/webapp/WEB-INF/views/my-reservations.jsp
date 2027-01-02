@@ -19,7 +19,8 @@
                         <tbody>
                         <c:forEach items="${upcoming}" var="r">
                             <tr>
-                                <td><a href="<c:url value='/resources/${r.resource.id}'/>"><c:out value="${r.resource.name}"/></a></td>
+                                <td><a href="<c:url value='/resources/${r.resource.id}'/>">
+                                <c:out value="${r.resource.name}"/></a></td>
                                 <ui:reservation-cells r="${r}"/>
                                 <td>
                                     <c:if test="${r.startTime gt now}">
