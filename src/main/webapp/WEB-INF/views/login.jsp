@@ -4,7 +4,7 @@
 <ui:page title="Sign in" mainClass="auth">
     <section class="panel">
         <h1>Sign in</h1>
-        
+
         <ui:messages/>
         <form class="fields" method="post" action="<c:url value='/login'/>">
             <label class="full">Email
@@ -12,6 +12,9 @@
             </label>
             <label class="full">Password
                 <input type="password" name="password" required autocomplete="current-password">
+            </label>
+            <label class="full">
+                <input type="checkbox" onclick="this.form.password.type = this.checked ? 'text' : 'password'">Show password
             </label>
             <button class="full" type="submit">Sign in</button>
         </form>

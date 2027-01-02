@@ -192,7 +192,7 @@ Other rules:
 | `/home` | Dashboard with links for the user's role | Signed-in users |
 | `/resources` | Search resources with any combination of filters | Signed-in users |
 | `/resources/{id}` | Details and times already taken, with the reservation form for students and faculty members | Signed-in users |
-| `/profile` | View my details, change my name and email | Signed-in users |
+| `/profile` | View my details, change my name, email and password | Signed-in users |
 | `/reservations` | My upcoming and past reservations, cancel | `STUDENT`, `FACULTY_MEMBER` |
 | `/admin/reservations` | Statistics, and reservations by status | Both admin roles |
 | `/admin/reservations/{id}` | Approve, reject, cancel or complete, and the approval history | Both admin roles |

@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import dev.webEng.project1.DTO.PasswordChangeRequest;
 import dev.webEng.project1.DTO.ProfileUpdateRequest;
 import dev.webEng.project1.Models.User;
 import dev.webEng.project1.Models.enums.Role;
@@ -26,6 +28,8 @@ class UserServiceTest {
     private UserService service;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     private User user(String email) {
         return userRepository.findFirstByEmailIgnoreCase(email).orElseThrow();
@@ -48,6 +52,40 @@ class UserServiceTest {
 
         assertConflict(() -> service.updateProfile(student.getId(),
                 new ProfileUpdateRequest("New Name", "ADMIN@test.local")));
+    }
+
+    private void assertPasswordRefused(String reason, String current, String newPassword, String confirm) {
+        User student = user("student@test.local");
+        String hash = student.getPasswordHash();
+        ResponseStatusException refused = assertThrows(ResponseStatusException.class, () -> service.changePassword(
+                student.getId(), new PasswordChangeRequest(current, newPassword, confirm)));
+        assertEquals(400, refused.getStatusCode().value());
+        assertEquals(reason, refused.getReason());
+        assertEquals(hash, user("student@test.local").getPasswordHash(), "the password must not change");
+    }
+
+    @Test
+    void usersChangeTheirOwnPassword() {
+        String othersHash = user("faculty@test.local").getPasswordHash();
+        service.changePassword(user("student@test.local").getId(),
+                new PasswordChangeRequest(Browser.PASSWORD, "New-Passw0rd", "New-Passw0rd"));
+        userRepository.flush();
+
+        String hash = user("student@test.local").getPasswordHash();
+        assertTrue(passwordEncoder.matches("New-Passw0rd", hash));
+        assertFalse(passwordEncoder.matches(Browser.PASSWORD, hash));
+        assertFalse(hash.contains("New-Passw0rd"), "only the hash is saved");
+        assertEquals(othersHash, user("faculty@test.local").getPasswordHash());
+    }
+
+    @Test
+    void aWrongPasswordChangeIsRefused() {
+        assertPasswordRefused("The current password is not correct", "wrong", "New-Passw0rd", "New-Passw0rd");
+        assertPasswordRefused("The new passwords do not match", Browser.PASSWORD, "New-Passw0rd", "new-passw0rd");
+        assertPasswordRefused("The new password must be different from the current one",
+                Browser.PASSWORD, Browser.PASSWORD, Browser.PASSWORD);
+        String arabic = "\u0645".repeat(40); // 40 letters, but 80 bytes
+        assertPasswordRefused("The new password is too long", Browser.PASSWORD, arabic, arabic);
     }
 
     @Test

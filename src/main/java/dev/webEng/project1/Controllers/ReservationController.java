@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import dev.webEng.project1.DTO.PasswordChangeRequest;
 import dev.webEng.project1.DTO.ProfileUpdateRequest;
 import dev.webEng.project1.DTO.ReservationRequest;
 import dev.webEng.project1.Models.Reservation;
@@ -140,6 +141,14 @@ public class ReservationController {
             @ModelAttribute ProfileUpdateRequest form, RedirectAttributes redirect) {
         forms.submit(redirect, "Profile updated.",
                 () -> userService.updateProfile(user.getId(), forms.validate(form)));
+        return "redirect:/profile";
+    }
+
+    @PostMapping("/profile/password")
+    public String changePassword(@CurrentUser User user,
+            @ModelAttribute PasswordChangeRequest form, RedirectAttributes redirect) {
+        forms.submit(redirect, "Password changed.",
+                () -> userService.changePassword(user.getId(), forms.validate(form)));
         return "redirect:/profile";
     }
 }

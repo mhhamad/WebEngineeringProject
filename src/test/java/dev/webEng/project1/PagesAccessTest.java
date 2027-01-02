@@ -187,6 +187,50 @@ class PagesAccessTest {
         assertTrue(response.body().contains("The image must not be larger than 5MB"));
     }
 
+    // ---------- profile ----------
+
+    @Test
+    void usersChangeTheirPasswordOnTheProfilePage() throws Exception {
+        // a user of their own, so the other tests can still sign in
+        String email = "password.change@test.local";
+        Browser user = new Browser(port);
+        assertEquals(302, user.post("/signup", "name", "Password Change", "email", email, "password", Browser.PASSWORD,
+                "departmentId", "1", "universityId", "770002", "role", "STUDENT").statusCode());
+
+        String page = user.submit("/profile/password", "currentPassword", "wrong",
+                "newPassword", "New-Passw0rd", "confirmPassword", "New-Passw0rd");
+        assertTrue(page.contains("The current password is not correct"), page);
+        page = user.submit("/profile/password", "currentPassword", Browser.PASSWORD,
+                "newPassword", "New-Passw0rd", "confirmPassword", "Other-Passw0rd");
+        assertTrue(page.contains("The new passwords do not match"), page);
+        page = user.submit("/profile/password", "currentPassword", Browser.PASSWORD,
+                "newPassword", "short", "confirmPassword", "short");
+        assertTrue(page.contains("newPassword size must be between 8 and 72"), page);
+        page = user.submit("/profile/password"); // no fields at all
+        assertTrue(page.contains("currentPassword must not be blank"), page);
+        assertEquals(302, Browser.signedIn(port, email).post("/logout").statusCode()); // still the old password
+
+        page = user.submit("/profile/password", "currentPassword", Browser.PASSWORD,
+                "newPassword", "New-Passw0rd", "confirmPassword", "New-Passw0rd");
+        assertTrue(page.contains("Password changed."), page);
+        assertFalse(page.contains("New-Passw0rd"), "a password is never written in the page");
+        assertEquals(200, user.get("/home").statusCode()); // stays signed in
+
+        // from now on only the new password works
+        assertTrue(new Browser(port).signIn(email).body().contains("Invalid email or password"));
+        HttpResponse<String> signIn = new Browser(port).post("/login", "email", email, "password", "New-Passw0rd");
+        assertEquals(302, signIn.statusCode());
+        assertTrue(Browser.location(signIn).endsWith("/home"));
+    }
+
+    @Test
+    void aSignedOutVisitorCannotChangeAPassword() throws Exception {
+        HttpResponse<String> response = new Browser(port).post("/profile/password", "currentPassword", Browser.PASSWORD,
+                "newPassword", "New-Passw0rd", "confirmPassword", "New-Passw0rd");
+        assertEquals(302, response.statusCode());
+        assertTrue(Browser.location(response).endsWith("/login"));
+    }
+
     // ---------- administration forms ----------
 
     @Test
