@@ -18,7 +18,7 @@
                         <input type="email" name="email" value="<c:out value='${param.email}'/>" required maxlength="255" autocomplete="email">
                     </label>
                     <label class="full">University ID
-                        <input type="text" name="universityId" value="<c:out value='${param.universityId}'/>" min="1" required>
+                        <input type="text" name="universityId" value="<c:out value='${param.universityId}'/>" inputmode="numeric" pattern="[0-9]*" maxlength="18" title="Numbers only" required>
                     </label>
                     <label class="full">User type
                         <select name="role" required>

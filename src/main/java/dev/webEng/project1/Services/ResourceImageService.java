@@ -49,7 +49,7 @@ public class ResourceImageService {
         if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No image was uploaded");
         }
-        if (file.getSize() > MAX_BYTES) {
+        if (file.getSize() > MAX_BYTES) { // checking the size is not enough
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "The image must not be larger than 5MB");
         }
 

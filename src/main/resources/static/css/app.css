@@ -93,6 +93,8 @@ button, .button {
 button:hover, .button:hover { filter: brightness(.93); }
 .secondary { background: white; color: var(--blue); }
 .danger { background: white; border-color: var(--red); color: var(--red); }
+.solid-red { background: var(--red); border-color: var(--red); }
+.solid-green { background: var(--green); border-color: var(--green); }
 .site-header button { background: transparent; border-color: #ffffff77; padding: .35rem .75rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-top: 1rem; }
 .actions form { display: flex; gap: .5rem; align-items: end; }
